@@ -1,0 +1,6 @@
+{
+  "name": "LED TV Benefits Portal Haryana",
+  "description": "Government LED TV subsidy information and private LED TV offers, discounts and customer applications portal for Haryana.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
