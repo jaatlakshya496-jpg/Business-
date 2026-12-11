@@ -27,6 +27,7 @@ import {
   History,
   Calendar,
   Activity,
+  Download,
 } from 'lucide-react';
 
 export interface LeaderboardEntry {
@@ -653,6 +654,7 @@ export default function ReferralLeaderboard({
   // Modal: View 7-Day Rank History
   const [rankHistoryModalOpen, setRankHistoryModalOpen] = useState(false);
   const [historyTargetCode, setHistoryTargetCode] = useState<string>('');
+  const [exportedCsv, setExportedCsv] = useState(false);
 
   const fetchLeaderboard = async () => {
     setLoading(true);
@@ -876,6 +878,60 @@ export default function ReferralLeaderboard({
     setShareOpen(true);
     setNativeShareStatus('fallback');
     setTimeout(() => setNativeShareStatus(''), 2500);
+  };
+
+  const handleExportLeaderboardCsv = () => {
+    if (filteredEntries.length === 0) return;
+
+    const escapeCsv = (val: unknown) => {
+      const str = String(val ?? '');
+      return `"${str.replace(/"/g, '""')}"`;
+    };
+
+    const headers = [
+      leaderboardScope === 'district' ? 'District Rank' : 'Rank',
+      'Global Rank',
+      'Member',
+      'Application ID',
+      'District',
+      'State',
+      'Tier Badge',
+      'Friends Referred',
+      'Referral Bonus Points',
+      'Total Loyalty Points',
+      'Referral Code',
+    ];
+
+    const rows = filteredEntries.map(entry => [
+      leaderboardScope === 'district' && entry.districtRank ? entry.districtRank : entry.rank,
+      entry.rank,
+      entry.displayName,
+      entry.applicationId || '',
+      entry.district,
+      entry.state || '',
+      entry.tier,
+      entry.referralsCount,
+      entry.referralBonusPoints,
+      entry.totalPoints,
+      entry.referralCode,
+    ]);
+
+    const csvContent =
+      '\uFEFF' + [headers.map(escapeCsv).join(','), ...rows.map(r => r.map(escapeCsv).join(','))].join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const scopeSlug = leaderboardScope === 'district' ? registeredDistrict.toLowerCase().replace(/[^a-z0-9]+/g, '-') : 'global';
+    link.href = url;
+    link.download = `sainex-referral-leaderboard-${scopeSlug}-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    setExportedCsv(true);
+    setTimeout(() => setExportedCsv(false), 2200);
   };
 
   const whatsappShareHref = `https://api.whatsapp.com/send?text=${encodeURIComponent(shareMessage)}`;
@@ -1410,6 +1466,23 @@ export default function ReferralLeaderboard({
                     : 'Share'}
                 </span>
               </button>
+
+              {/* Export to CSV Button */}
+              <button
+                type="button"
+                onClick={handleExportLeaderboardCsv}
+                disabled={filteredEntries.length === 0}
+                title="Download displayed leaderboard standings as a CSV spreadsheet"
+                aria-label="Export leaderboard data to CSV"
+                className="group inline-flex items-center justify-center space-x-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow-sm hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all duration-200 shrink-0"
+              >
+                {exportedCsv ? (
+                  <Check className="w-4 h-4 text-emerald-100" />
+                ) : (
+                  <Download className="w-4 h-4 transition-transform duration-200 group-hover:translate-y-0.5" />
+                )}
+                <span>{exportedCsv ? 'CSV Exported!' : 'Export to CSV'}</span>
+              </button>
             </div>
 
             <div className="flex items-center justify-between sm:justify-end gap-2 text-xs font-bold text-slate-600 shrink-0">
@@ -1503,7 +1576,7 @@ export default function ReferralLeaderboard({
 
                     return (
                       <tr
-                        key={entry.referralCode + '-row-' + entry.rank}
+                        key={`${entry.applicationId || entry.referralCode || 'row'}-${entry.rank}-${idx}`}
                         className={isYou ? 'bg-blue-50/70 font-bold' : 'hover:bg-slate-50/70'}
                       >
                         <td className="py-3 px-4 font-black text-[#071B3A]">

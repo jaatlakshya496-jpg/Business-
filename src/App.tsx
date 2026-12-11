@@ -6,9 +6,19 @@ import {
   Repeat, Gift, ChevronLeft, Calculator, Lock, Star, Quote, ThumbsUp, Award, Download, MessageCircle, Share2,
   Users, Copy, Link2, LogIn, LogOut, UserPlus
 } from 'lucide-react';
+import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import AdminPortal from './components/AdminPortal';
 import AiAssistantWidget from './components/AiAssistantWidget';
 import ReferralLeaderboard from './components/ReferralLeaderboard';
+import {
+  auth,
+  signInWithGooglePopup,
+  signOutFirebaseUser,
+  syncFirebaseUserProfile,
+  saveApplicationToFirestore,
+  fetchMyFirestoreApplications,
+  saveEnquiryToFirestore,
+} from './firebase';
 
 const ALL_TV_SIZES = [
   'All',
@@ -48,7 +58,8 @@ const HARYANA_DISTRICT_OFFERS: Record<string, { eta: string; localOffer: string 
   Bhiwani: { eta: '48-Hour District Hub Delivery', localOffer: 'Free Doorstep Document Pickup & Setup' },
   Yamunanagar: { eta: '24-48 Hour Regional Dispatch', localOffer: 'Free Surge Guard + Priority Installation' },
   Rewari: { eta: '24-Hour Hub Dispatch', localOffer: 'Extra ₹1,000 Exchange + Free Wall-Mount' },
-  Jhajjar: { eta: '24-Hour Hub Dispatch', localOffer: 'Priority Subsidy Approval + Free Setup' }
+  Jhajjar: { eta: '24-Hour Hub Dispatch', localOffer: 'Priority Subsidy Approval + Free Setup' },
+  Kaithal: { eta: '24-48 Hour Regional Dispatch', localOffer: 'Extra ₹1,200 Exchange Bonus + Free Wall-Mount' }
 };
 
 const HARYANA_DISTRICTS = Object.keys(HARYANA_DISTRICT_OFFERS);
@@ -172,6 +183,8 @@ export default function App() {
   });
 
   const [applyPrefill, setApplyPrefill] = useState<ApplyNavigationOptions>({});
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  const [authReady, setAuthReady] = useState(false);
   const [customerSession, setCustomerSession] = useState<{
     token: string;
     user: { id: string; email: string; fullName?: string };
@@ -198,9 +211,36 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      setFirebaseUser(user);
+      if (user) {
+        try {
+          await syncFirebaseUserProfile(user);
+          const idToken = await user.getIdToken();
+          setCustomerSession({
+            token: idToken,
+            user: {
+              id: user.uid,
+              email: user.email || '',
+              fullName: user.displayName || user.email?.split('@')[0] || 'Sainex Customer',
+            },
+          });
+        } catch (err) {
+          console.error('Firebase user sync warning:', err);
+        }
+      } else {
+        setCustomerSession(null);
+      }
+      setAuthReady(true);
+    });
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
     fetch('/api/public-summary')
-      .then(res => res.json())
+      .then(res => (res.ok ? res.json() : null))
       .then(data => {
+        if (!data) return;
         if (data.siteConfig) setSiteConfig(data.siteConfig);
         if (Array.isArray(data.offers)) setOffers(data.offers);
         if (Array.isArray(data.products)) setProducts(data.products);
@@ -350,6 +390,7 @@ export default function App() {
             prefill={applyPrefill}
             initialReferralCode={incomingReferralCode}
             customerUser={customerSession?.user}
+            firebaseUser={firebaseUser}
             onApplicationCreated={(createdApp) => {
               if (createdApp?.id) {
                 setActiveApplicantId(createdApp.id);
@@ -379,6 +420,8 @@ export default function App() {
             navigateTo={navigateTo}
             onProfileLoaded={(id) => setActiveApplicantId(id)}
             customerSession={customerSession}
+            firebaseUser={firebaseUser}
+            authReady={authReady}
             onCustomerAuthSuccess={(session) => setCustomerSession(session)}
             onCustomerLogout={() => {
               setCustomerSession(null);
@@ -386,7 +429,13 @@ export default function App() {
             }}
           />
         )}
-        {currentRoute === 'contact' && <ContactPage siteConfig={siteConfig} onOpenLiveChat={() => setAiChatOpenTrigger(prev => prev + 1)} />}
+        {currentRoute === 'contact' && (
+          <ContactPage
+            siteConfig={siteConfig}
+            firebaseUser={firebaseUser}
+            onOpenLiveChat={() => setAiChatOpenTrigger(prev => prev + 1)}
+          />
+        )}
         {currentRoute === 'privacy' && <PrivacyPage siteConfig={siteConfig} />}
         {currentRoute === 'terms' && <TermsPage siteConfig={siteConfig} />}
       </main>
@@ -1717,6 +1766,7 @@ function ApplyPage({
   prefill,
   initialReferralCode,
   customerUser,
+  firebaseUser,
   onApplicationCreated
 }: {
   navigateTo: (r: PublicRoute) => void;
@@ -1725,6 +1775,7 @@ function ApplyPage({
   prefill?: ApplyNavigationOptions;
   initialReferralCode?: string;
   customerUser?: { id: string; email: string; fullName?: string } | null;
+  firebaseUser?: FirebaseUser | null;
   onApplicationCreated: (app: any) => void;
 }) {
   const defaultModel = prefill?.model || (products[3]?.name || 'Apex 43" 120Hz Gaming HDMI 2.1 Gaming TV');
@@ -1819,6 +1870,21 @@ function ApplyPage({
         setErrorMsg(data.error || 'Could not submit application.');
         return;
       }
+      if (firebaseUser) {
+        try {
+          await syncFirebaseUserProfile(firebaseUser, {
+            displayName: formData.fullName,
+            district: formData.district,
+            state: formData.state,
+            mobile: formData.mobile,
+            address: formData.address,
+            pincode: formData.pincode,
+          });
+          await saveApplicationToFirestore(firebaseUser, data);
+        } catch (fsErr) {
+          console.error('Firestore application sync notice:', fsErr);
+        }
+      }
       setSubmittedApp(data);
       onApplicationCreated(data);
     } catch {
@@ -1830,11 +1896,18 @@ function ApplyPage({
 
   const handleDownloadReceipt = () => {
     if (!submittedApp) return;
+    const esc = (v: unknown) =>
+      String(v ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     const htmlReceipt = `<!DOCTYPE html>
 <html>
   <head>
     <meta charset="utf-8" />
-    <title>Sainex LED TV Subsidy Receipt - ${submittedApp.id}</title>
+    <title>Sainex LED TV Subsidy Receipt - ${esc(submittedApp.id)}</title>
     <style>
       body { font-family: sans-serif; padding: 40px; color: #071B3A; background: #f8fafc; }
       .header { text-align: center; border-bottom: 2px solid #0757D5; padding-bottom: 20px; margin-bottom: 30px; }
@@ -1853,22 +1926,22 @@ function ApplyPage({
       <div class="title">Official Subsidy Application Receipt</div>
     </div>
     <div class="receipt-card">
-      <div class="row"><span class="label">Application ID:</span><span class="value" style="color: #0757D5;">${submittedApp.id}</span></div>
-      <div class="row"><span class="label">Applicant Name:</span><span class="value">${submittedApp.fullName}</span></div>
-      <div class="row"><span class="label">Mobile Number:</span><span class="value">${submittedApp.mobile}</span></div>
-      <div class="row"><span class="label">Email Address:</span><span class="value">${submittedApp.email}</span></div>
-      <div class="row"><span class="label">District & State:</span><span class="value">${submittedApp.district}, ${submittedApp.state} (PIN: ${submittedApp.pincode})</span></div>
-      <div class="row"><span class="label">Selected LED TV Model:</span><span class="value">${submittedApp.tvModel}</span></div>
-      <div class="row"><span class="label">Subsidy Plan:</span><span class="value">${submittedApp.subsidyPercent}% Subsidy (${submittedApp.subsidyMonths} Months Plan)</span></div>
-      <div class="row"><span class="label">Monthly Subsidy Payout:</span><span class="value" style="color: #047857;">₹${(submittedApp.monthlySubsidyAmount || 0).toLocaleString()} / month</span></div>
-      <div class="row"><span class="label">Total Subsidy Benefit:</span><span class="value" style="color: #0757D5;">₹${(submittedApp.totalSubsidyAmount || 0).toLocaleString()}</span></div>
-      <div class="row"><span class="label">Old TV Exchange:</span><span class="value">${submittedApp.exchangeIncluded || 'No'}</span></div>
-      <div class="row"><span class="label">Submission Status:</span><span class="value">${submittedApp.status}</span></div>
-      <div class="row"><span class="label">Submission Date:</span><span class="value">${submittedApp.date || new Date().toLocaleDateString('en-GB')}</span></div>
+      <div class="row"><span class="label">Application ID:</span><span class="value" style="color: #0757D5;">${esc(submittedApp.id)}</span></div>
+      <div class="row"><span class="label">Applicant Name:</span><span class="value">${esc(submittedApp.fullName)}</span></div>
+      <div class="row"><span class="label">Mobile Number:</span><span class="value">${esc(submittedApp.mobile)}</span></div>
+      <div class="row"><span class="label">Email Address:</span><span class="value">${esc(submittedApp.email)}</span></div>
+      <div class="row"><span class="label">District & State:</span><span class="value">${esc(submittedApp.district)}, ${esc(submittedApp.state)} (PIN: ${esc(submittedApp.pincode)})</span></div>
+      <div class="row"><span class="label">Selected LED TV Model:</span><span class="value">${esc(submittedApp.tvModel)}</span></div>
+      <div class="row"><span class="label">Subsidy Plan:</span><span class="value">${esc(submittedApp.subsidyPercent)}% Subsidy (${esc(submittedApp.subsidyMonths)} Months Plan)</span></div>
+      <div class="row"><span class="label">Monthly Subsidy Payout:</span><span class="value" style="color: #047857;">₹${(Number(submittedApp.monthlySubsidyAmount) || 0).toLocaleString()} / month</span></div>
+      <div class="row"><span class="label">Total Subsidy Benefit:</span><span class="value" style="color: #0757D5;">₹${(Number(submittedApp.totalSubsidyAmount) || 0).toLocaleString()}</span></div>
+      <div class="row"><span class="label">Old TV Exchange:</span><span class="value">${esc(submittedApp.exchangeIncluded || 'No')}</span></div>
+      <div class="row"><span class="label">Submission Status:</span><span class="value">${esc(submittedApp.status)}</span></div>
+      <div class="row"><span class="label">Submission Date:</span><span class="value">${esc(submittedApp.date || new Date().toLocaleDateString('en-GB'))}</span></div>
     </div>
     <div class="footer">
       Sainex LED TV Manufacturing Point, Pune, Maharashtra • Official Verified Receipt<br>
-      Generated on ${new Date().toLocaleString()}
+      Generated on ${esc(new Date().toLocaleString())}
     </div>
   </body>
 </html>`;
@@ -2908,6 +2981,8 @@ function UserDashboardPage({
   navigateTo,
   onProfileLoaded,
   customerSession,
+  firebaseUser,
+  authReady,
   onCustomerAuthSuccess,
   onCustomerLogout
 }: {
@@ -2915,6 +2990,8 @@ function UserDashboardPage({
   navigateTo: (r: PublicRoute, opts?: ApplyNavigationOptions) => void;
   onProfileLoaded?: (id: string) => void;
   customerSession: { token: string; user: { id: string; email: string; fullName?: string } } | null;
+  firebaseUser: FirebaseUser | null;
+  authReady: boolean;
   onCustomerAuthSuccess: (session: { token: string; user: { id: string; email: string; fullName?: string } }) => void;
   onCustomerLogout: () => void;
 }) {
@@ -2930,12 +3007,6 @@ function UserDashboardPage({
   const [copiedVoucherId, setCopiedVoucherId] = useState<string | null>(null);
   const [redeemingCode, setRedeemingCode] = useState<string | null>(null);
   const [leaderboardRefresh, setLeaderboardRefresh] = useState(0);
-
-  // Customer Auth States
-  const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
-  const [authFullName, setAuthFullName] = useState('');
-  const [authEmail, setAuthEmail] = useState('');
-  const [authPassword, setAuthPassword] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
 
   const loadProfile = async (queryStr: string) => {
@@ -2970,70 +3041,107 @@ function UserDashboardPage({
   }, [initialQuery]);
 
   useEffect(() => {
-    if (!customerSession?.token) {
+    if (!authReady || !customerSession?.token) {
       setUserApplications([]);
       return;
     }
-    fetch('/api/auth/me', {
-      headers: { Authorization: `Bearer ${customerSession.token}` }
-    })
-      .then(res => (res.ok ? res.json() : null))
-      .then(data => {
-        if (data && Array.isArray(data.applications)) {
-          setUserApplications(data.applications);
-          if (!initialQuery && data.applications.length > 0 && !profile) {
-            setProfile(data.applications[0]);
-            setReferralLinkGenerated(Boolean(data.applications[0].referralCode));
-            if (onProfileLoaded && data.applications[0].id) {
-              onProfileLoaded(data.applications[0].id);
-            }
-          }
-        }
+    let cancelled = false;
+    (async () => {
+      const serverAppsPromise = fetch('/api/auth/me', {
+        headers: { Authorization: `Bearer ${customerSession.token}` }
       })
-      .catch(() => {});
-  }, [customerSession?.token]);
+        .then(res => (res.ok ? res.json() : null))
+        .catch(() => null);
 
-  const handleCustomerAuth = async (e: React.FormEvent) => {
-    e.preventDefault();
+      const firestoreAppsPromise = firebaseUser?.uid
+        ? fetchMyFirestoreApplications(firebaseUser.uid).catch(() => [])
+        : Promise.resolve([]);
+
+      const [serverData, fsApps] = await Promise.all([serverAppsPromise, firestoreAppsPromise]);
+      if (cancelled) return;
+
+      const serverApps: any[] = Array.isArray(serverData?.applications) ? serverData.applications : [];
+      const seenIds = new Set(serverApps.map(a => String(a.id)));
+      const normalizedFsApps = (Array.isArray(fsApps) ? fsApps : [])
+        .filter((fa: any) => fa && fa.applicationId && !seenIds.has(String(fa.applicationId)))
+        .map((fa: any) => {
+          const pct = Number(fa.subsidyPercent) || 70;
+          const subsidyBonusCoins = pct >= 75 ? 1000 : 500;
+          const totalPoints = 250 + 1000 + subsidyBonusCoins;
+          return {
+            id: fa.applicationId,
+            fullName: fa.fullName,
+            mobile: fa.mobile,
+            email: fa.email,
+            district: fa.district,
+            state: fa.state,
+            status: fa.status || 'Submitted',
+            tvModel: fa.tvModel,
+            subsidyPercent: pct,
+            subsidyMonths: Number(fa.subsidyMonths) || 12,
+            monthlySubsidyAmount: Number(fa.monthlySubsidyAmount) || 0,
+            totalSubsidyAmount: Number(fa.totalSubsidyAmount) || 0,
+            tier: totalPoints >= 1000 ? 'Silver Member' : 'Bronze Member',
+            tierInfo: { name: totalPoints >= 1000 ? 'Silver' : 'Bronze' },
+            totalPoints,
+            availablePoints: totalPoints,
+            redeemedPoints: 0,
+            referralCode: fa.referralCode || `SNX-REF-${String(fa.applicationId).slice(-6)}`,
+            referralsCount: 0,
+            referralBonusPoints: 0,
+            referredFriends: [],
+            redeemedCoupons: [],
+            breakdown: {
+              signupBonus: 250,
+              purchaseCoins: 1000,
+              subsidyBonusCoins,
+              referralBonusPoints: 0,
+              welcomeReferralBonus: 0,
+            },
+            redeemableCoupons: [
+              { code: 'SAINEX100', discount: '₹100 OFF', pointsRequired: 200 },
+              { code: 'SAINEX500', discount: '₹500 OFF', pointsRequired: 800 },
+              { code: 'SAINEX1500', discount: '₹1,500 OFF', pointsRequired: 2000 }
+            ]
+          };
+        });
+
+      const merged = [...serverApps, ...normalizedFsApps];
+      setUserApplications(merged);
+      if (!initialQuery && merged.length > 0 && !profile) {
+        setProfile(merged[0]);
+        setReferralLinkGenerated(Boolean(merged[0].referralCode));
+        if (onProfileLoaded && merged[0].id) {
+          onProfileLoaded(merged[0].id);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, customerSession?.token, firebaseUser?.uid]);
+
+  const handleGoogleSignIn = async () => {
     setAuthLoading(true);
     setErrorMsg('');
     setActionMsg('');
     try {
-      const endpoint = authMode === 'signup' ? '/api/auth/signup' : '/api/auth/login';
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: authEmail,
-          password: authPassword,
-          fullName: authFullName
-        })
+      const user = await signInWithGooglePopup();
+      await syncFirebaseUserProfile(user);
+      const idToken = await user.getIdToken();
+      onCustomerAuthSuccess({
+        token: idToken,
+        user: {
+          id: user.uid,
+          email: user.email || '',
+          fullName: user.displayName || user.email?.split('@')[0] || 'Sainex Customer',
+        },
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setErrorMsg(data.error || 'Authentication failed.');
-        return;
+      setActionMsg(`Signed in with Google as ${user.displayName || user.email}!`);
+    } catch (err: any) {
+      if (err?.code !== 'auth/popup-closed-by-user') {
+        setErrorMsg(err?.message || 'Could not complete Google Sign-In.');
       }
-      if (data.token && data.user) {
-        onCustomerAuthSuccess({ token: data.token, user: data.user });
-        setAuthPassword('');
-        const apps = Array.isArray(data.applications) ? data.applications : [];
-        setUserApplications(apps);
-        if (apps.length > 0) {
-          setProfile(apps[0]);
-          setReferralLinkGenerated(Boolean(apps[0].referralCode));
-          if (onProfileLoaded && apps[0].id) onProfileLoaded(apps[0].id);
-        }
-        setActionMsg(
-          authMode === 'signup'
-            ? `Account created & signed in as ${data.user.email}!`
-            : `Welcome back, ${data.user.fullName || data.user.email}!`
-        );
-      } else if (data.error) {
-        setActionMsg(data.error);
-      }
-    } catch {
-      setErrorMsg('Network error during authentication.');
     } finally {
       setAuthLoading(false);
     }
@@ -3055,6 +3163,8 @@ function UserDashboardPage({
         setReferralLinkGenerated(true);
         setLeaderboardRefresh(prev => prev + 1);
         setActionMsg(regenerate ? 'Generated a brand-new unique referral link!' : 'Your unique referral link is ready to share!');
+      } else {
+        setErrorMsg(data.error || 'Could not generate referral link.');
       }
     } catch {
       setErrorMsg('Failed to generate referral link.');
@@ -3164,7 +3274,12 @@ function UserDashboardPage({
               </button>
             ))}
             <button
-              onClick={() => {
+              onClick={async () => {
+                try {
+                  await signOutFirebaseUser();
+                } catch {
+                  // ignore signOut errors
+                }
                 setProfile(null);
                 onCustomerLogout();
                 setActionMsg('Signed out successfully.');
@@ -3193,73 +3308,41 @@ function UserDashboardPage({
       {!profile ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {!customerSession && (
-            <div className="bg-white p-8 rounded-3xl shadow-lg border border-blue-100 space-y-5">
-              <div className="flex items-center justify-between">
+            <div className="bg-white p-8 rounded-3xl shadow-lg border border-blue-100 flex flex-col justify-between space-y-6">
+              <div className="space-y-2">
+                <span className="inline-flex items-center space-x-1.5 bg-blue-50 text-[#0757D5] text-[11px] font-black px-3 py-1 rounded-full uppercase tracking-wider">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>Firebase Cloud Sync</span>
+                </span>
                 <h2 className="text-xl font-black text-[#071B3A] flex items-center space-x-2">
-                  {authMode === 'login' ? <LogIn className="w-5 h-5 text-[#0757D5]" /> : <UserPlus className="w-5 h-5 text-[#0757D5]" />}
-                  <span>{authMode === 'login' ? 'Customer Sign In' : 'Create Customer Account'}</span>
+                  <LogIn className="w-5 h-5 text-[#0757D5]" />
+                  <span>Customer Google Sign-In</span>
                 </h2>
-                <div className="flex bg-slate-100 p-1 rounded-xl text-xs font-bold">
-                  <button
-                    type="button"
-                    onClick={() => { setAuthMode('login'); setErrorMsg(''); }}
-                    className={`px-3 py-1.5 rounded-lg transition ${authMode === 'login' ? 'bg-white text-[#0757D5] shadow-sm' : 'text-slate-600'}`}>
-                    Sign In
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setAuthMode('signup'); setErrorMsg(''); }}
-                    className={`px-3 py-1.5 rounded-lg transition ${authMode === 'signup' ? 'bg-white text-[#0757D5] shadow-sm' : 'text-slate-600'}`}>
-                    Sign Up
-                  </button>
+                <p className="text-sm text-slate-600 leading-relaxed">
+                  Sign in securely with your Google account to save your Sainex LED TV subsidy applications, loyalty rewards, and referral links across devices.
+                </p>
+              </div>
+
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2 text-xs text-slate-600">
+                <div className="flex items-center space-x-2 font-bold text-[#071B3A]">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>Instant Firestore sync for submitted applications</span>
+                </div>
+                <div className="flex items-center space-x-2 font-bold text-[#071B3A]">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>Automatic linking by verified Google email address</span>
                 </div>
               </div>
 
-              <form onSubmit={handleCustomerAuth} className="space-y-4">
-                {authMode === 'signup' && (
-                  <div>
-                    <label className="block text-xs font-bold text-slate-600 uppercase mb-1">Full Name</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Enter your full name"
-                      value={authFullName}
-                      onChange={e => setAuthFullName(e.target.value)}
-                      className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm font-semibold text-[#071B3A] focus:outline-none focus:border-[#0757D5]"
-                    />
-                  </div>
-                )}
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1">Email Address</label>
-                  <input
-                    type="email"
-                    required
-                    placeholder="you@example.com"
-                    value={authEmail}
-                    onChange={e => setAuthEmail(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm font-semibold text-[#071B3A] focus:outline-none focus:border-[#0757D5]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1">Password</label>
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    placeholder="Minimum 6 characters"
-                    value={authPassword}
-                    onChange={e => setAuthPassword(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm font-semibold text-[#071B3A] focus:outline-none focus:border-[#0757D5]"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={authLoading}
-                  className="w-full bg-[#0757D5] hover:bg-blue-700 text-white font-bold py-3.5 rounded-xl shadow transition text-sm flex items-center justify-center space-x-2">
-                  {authLoading && <RefreshCw className="w-4 h-4 animate-spin" />}
-                  <span>{authMode === 'login' ? 'Sign In to Dashboard' : 'Create Account & Continue'}</span>
-                </button>
-              </form>
+              <button
+                type="button"
+                disabled={authLoading}
+                onClick={handleGoogleSignIn}
+                className="w-full bg-[#0757D5] hover:bg-blue-700 text-white font-bold py-3.5 px-5 rounded-xl shadow transition text-sm flex items-center justify-center space-x-2.5"
+              >
+                {authLoading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <LogIn className="w-4 h-4" />}
+                <span>{authLoading ? 'Connecting to Google...' : 'Continue with Google'}</span>
+              </button>
             </div>
           )}
 
@@ -3681,7 +3764,15 @@ function UserDashboardPage({
 // ----------------------------------------------------------------------
 // CONTACT US & FEEDBACK PAGE
 // ----------------------------------------------------------------------
-function ContactPage({ siteConfig, onOpenLiveChat }: { siteConfig: any; onOpenLiveChat?: () => void }) {
+function ContactPage({
+  siteConfig,
+  firebaseUser,
+  onOpenLiveChat
+}: {
+  siteConfig: any;
+  firebaseUser?: FirebaseUser | null;
+  onOpenLiveChat?: () => void;
+}) {
   const [form, setForm] = useState({ name: '', email: '', mobile: '', message: '' });
   const [sent, setSent] = useState(false);
   const [sending, setSending] = useState(false);
@@ -3708,6 +3799,19 @@ function ContactPage({ siteConfig, onOpenLiveChat }: { siteConfig: any; onOpenLi
         setContactError(data.error || 'Could not send message. Please check all fields.');
         return;
       }
+      if (firebaseUser) {
+        try {
+          await saveEnquiryToFirestore(firebaseUser, {
+            name: form.name,
+            email: form.email,
+            mobile: form.mobile,
+            enquiryType: 'Contact',
+            message: form.message,
+          });
+        } catch (fsErr) {
+          console.error('Firestore enquiry sync notice:', fsErr);
+        }
+      }
       setSent(true);
       setForm({ name: '', email: '', mobile: '', message: '' });
     } catch {
@@ -3722,6 +3826,7 @@ function ContactPage({ siteConfig, onOpenLiveChat }: { siteConfig: any; onOpenLi
     setFeedbackSending(true);
     setFeedbackError('');
     try {
+      const feedbackMsg = `[Rating: ${feedbackForm.rating}/5 Stars] Feedback: ${feedbackForm.feedback}`;
       const res = await fetch('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -3729,13 +3834,26 @@ function ContactPage({ siteConfig, onOpenLiveChat }: { siteConfig: any; onOpenLi
           name: feedbackForm.name,
           email: 'feedback@sainexcustomer.in',
           mobile: '',
-          message: `[Rating: ${feedbackForm.rating}/5 Stars] Feedback: ${feedbackForm.feedback}`
+          message: feedbackMsg
         })
       });
       const data = await res.json();
       if (!res.ok) {
         setFeedbackError(data.error || 'Could not submit feedback.');
         return;
+      }
+      if (firebaseUser) {
+        try {
+          await saveEnquiryToFirestore(firebaseUser, {
+            name: feedbackForm.name,
+            email: firebaseUser.email || 'feedback@sainexcustomer.in',
+            mobile: '',
+            enquiryType: 'Feedback',
+            message: feedbackMsg,
+          });
+        } catch (fsErr) {
+          console.error('Firestore feedback sync notice:', fsErr);
+        }
       }
       setFeedbackSent(true);
       setFeedbackForm({ name: '', rating: '5', feedback: '' });
@@ -3887,7 +4005,7 @@ function ContactPage({ siteConfig, onOpenLiveChat }: { siteConfig: any; onOpenLi
               </span>
             </div>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Displaying statewide delivery hubs and subsidy verification centers across Gurgaon, Faridabad, Panipat, Ambala, Hisar, Rohtak, and all Haryana districts.
+              Displaying statewide delivery hubs and subsidy verification centers across Gurgaon, Faridabad, Panipat, Ambala, Hisar, Rohtak, Kaithal, and all Haryana districts.
             </p>
             <div className="rounded-2xl overflow-hidden shadow-md border border-blue-200">
               <img

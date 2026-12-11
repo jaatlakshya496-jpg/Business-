@@ -1,0 +1,361 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Publicly scoped customer profile and loyalty summary (non-PII fields only).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the user."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Display name of the customer."
+        },
+        "district": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Preferred delivery district (e.g., Pune, Kaithal, Gurugram)."
+        },
+        "state": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Customer state (e.g., Maharashtra, Haryana)."
+        },
+        "tier": {
+          "type": "string",
+          "enum": ["Bronze", "Silver", "Gold", "Platinum"],
+          "description": "Customer loyalty tier badge."
+        },
+        "totalPoints": {
+          "type": "integer",
+          "description": "Total Sainex Loyalty Points accumulated."
+        },
+        "referralsCount": {
+          "type": "integer",
+          "description": "Count of successful friend referrals."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "district",
+        "state",
+        "tier",
+        "totalPoints",
+        "referralsCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Strictly isolated PII for a customer account.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 150
+        },
+        "mobile": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 20
+        },
+        "address": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "pincode": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 12
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "mobile",
+        "address",
+        "pincode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SubsidyApplication": {
+      "title": "SubsidyApplication",
+      "description": "LED TV monthly subsidy application owned by a verified Firebase user.",
+      "type": "object",
+      "properties": {
+        "applicationId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "mobile": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 20
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 150
+        },
+        "address": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 300
+        },
+        "state": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "district": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "pincode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 12
+        },
+        "tvModel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "selectedItem": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 180
+        },
+        "subsidyPercent": {
+          "type": "number"
+        },
+        "subsidyMonths": {
+          "type": "integer"
+        },
+        "monthlySubsidyAmount": {
+          "type": "number"
+        },
+        "totalSubsidyAmount": {
+          "type": "number"
+        },
+        "exchangeIncluded": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "referralCode": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "referredBy": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "documentNames": {
+          "type": "array",
+          "description": "Bounded list of up to 5 uploaded document filenames."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Submitted", "Under Review", "Verified", "Approved", "Rejected"]
+        },
+        "adminRemarks": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "applicationId",
+        "ownerId",
+        "fullName",
+        "mobile",
+        "email",
+        "address",
+        "state",
+        "district",
+        "pincode",
+        "tvModel",
+        "selectedItem",
+        "subsidyPercent",
+        "subsidyMonths",
+        "monthlySubsidyAmount",
+        "totalSubsidyAmount",
+        "exchangeIncluded",
+        "referralCode",
+        "referredBy",
+        "documentNames",
+        "status",
+        "adminRemarks",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SupportEnquiry": {
+      "title": "SupportEnquiry",
+      "description": "Customer contact enquiry or feedback submission.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 150
+        },
+        "mobile": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "enquiryType": {
+          "type": "string",
+          "enum": ["Contact", "Feedback"]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Unread", "Read", "Resolved"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "email",
+        "mobile",
+        "enquiryType",
+        "message",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Trusted Firestore admin role registry.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 150
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Customer non-PII profile and loyalty summary."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Strictly isolated PII document ('info') owned by userId."
+    },
+    "/applications/{applicationId}": {
+      "schema": { "$ref": "#/entities/SubsidyApplication" },
+      "description": "Customer LED TV monthly subsidy applications synced for verified users."
+    },
+    "/enquiries/{enquiryId}": {
+      "schema": { "$ref": "#/entities/SupportEnquiry" },
+      "description": "Customer support enquiries and ratings."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Admin RBAC membership documents."
+    }
+  }
+}
