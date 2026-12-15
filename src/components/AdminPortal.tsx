@@ -254,7 +254,7 @@ function AuthenticatedAdminDashboard({
   // Email Notification Service States
   const [emailConfig, setEmailConfig] = useState<any>({
     enabled: true,
-    ownerEmail: adminEmail || 'lakshyagamer6067@gmail.com',
+    ownerEmail: adminEmail || 'jaatlakshya496@gmail.com',
     secondaryEmail: '',
     notifyOnNewApplication: true,
     notifyHighSubsidy: true,
@@ -845,7 +845,7 @@ function AuthenticatedAdminDashboard({
   return (
     <div className="min-h-screen bg-slate-950 text-white flex flex-col lg:flex-row">
       {/* Sidebar */}
-      <aside className="w-full lg:w-72 bg-[#071B3A] p-6 space-y-6 border-b lg:border-b-0 lg:border-r border-slate-800 shrink-0 flex flex-col justify-between">
+      <aside className="w-full lg:w-72 bg-[#071B3A] p-4 lg:p-6 space-y-4 lg:space-y-6 border-b lg:border-b-0 lg:border-r border-slate-800 shrink-0 flex flex-col justify-between">
         <div className="space-y-6">
           <div className="flex items-center space-x-3">
             <img
@@ -865,7 +865,7 @@ function AuthenticatedAdminDashboard({
             <span>{streamConnected ? 'Live Instant Alerts Active' : 'Connecting Live Feed...'}</span>
           </div>
 
-          <nav className="space-y-1.5 text-sm font-semibold">
+          <nav className="flex lg:block gap-2 lg:gap-0 overflow-x-auto lg:overflow-visible pb-2 lg:pb-0 lg:space-y-1.5 text-sm font-semibold">
             {[
               { id: 'dashboard', name: 'Live Overview', icon: BarChart3 },
               { id: 'applications', name: `Applications (${applications.length})`, icon: FileText },
@@ -882,7 +882,7 @@ function AuthenticatedAdminDashboard({
                 <button
                   key={item.id}
                   onClick={() => setActiveTab(item.id as any)}
-                  className={`w-full flex items-center space-x-3 px-4 py-3 rounded-xl transition text-left ${activeTab === item.id ? 'bg-[#0757D5] text-white shadow-md' : 'hover:bg-slate-800/70 text-slate-300'}`}>
+                  className={`shrink-0 lg:shrink lg:w-full whitespace-nowrap flex items-center space-x-3 px-4 py-2.5 lg:py-3 rounded-xl transition text-left ${activeTab === item.id ? 'bg-[#0757D5] text-white shadow-md' : 'hover:bg-slate-800/70 text-slate-300'}`}>
                   <Icon className="w-4 h-4 shrink-0" />
                   <span className="truncate">{item.name}</span>
                 </button>
@@ -891,7 +891,7 @@ function AuthenticatedAdminDashboard({
           </nav>
         </div>
 
-        <div className="space-y-2 pt-6 border-t border-slate-800">
+        <div className="grid grid-cols-2 lg:grid-cols-1 gap-2 pt-4 lg:pt-6 border-t border-slate-800">
           <button
             onClick={() => setSoundEnabled(!soundEnabled)}
             className="w-full bg-slate-800/80 hover:bg-slate-800 text-slate-200 py-2.5 px-4 rounded-xl font-semibold text-xs flex items-center justify-between transition">
@@ -906,7 +906,7 @@ function AuthenticatedAdminDashboard({
           </button>
           <button
             onClick={onLogout}
-            className="w-full bg-red-500/15 hover:bg-red-500/25 text-red-300 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center space-x-2 transition">
+            className="col-span-2 lg:col-span-1 w-full bg-red-500/15 hover:bg-red-500/25 text-red-300 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center space-x-2 transition">
             <LogOut className="w-4 h-4" />
             <span>Lock & Sign Out</span>
           </button>
@@ -1871,7 +1871,7 @@ function AuthenticatedAdminDashboard({
                         smtpHost: 'smtp.gmail.com',
                         smtpPort: 465,
                         smtpSecure: true,
-                        smtpUser: prev.smtpUser || prev.ownerEmail || 'lakshyagamer6067@gmail.com'
+                        smtpUser: prev.smtpUser || prev.ownerEmail || 'jaatlakshya496@gmail.com'
                       }));
                     }}
                     className="shrink-0 bg-amber-400 hover:bg-amber-300 text-[#071B3A] font-black px-4 py-2 rounded-xl transition">
@@ -2008,7 +2008,7 @@ function AuthenticatedAdminDashboard({
                                 smtpHost: 'smtp.gmail.com',
                                 smtpPort: 465,
                                 smtpSecure: true,
-                                smtpUser: prev.smtpUser || prev.ownerEmail || 'lakshyagamer6067@gmail.com'
+                                smtpUser: prev.smtpUser || prev.ownerEmail || 'jaatlakshya496@gmail.com'
                               }))
                             }
                             className="w-full bg-blue-500/15 hover:bg-blue-500/25 text-cyan-300 border border-blue-500/30 font-bold py-2 px-3 rounded-lg text-[11px] transition">
