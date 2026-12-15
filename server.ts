@@ -18,7 +18,24 @@ const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toSt
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
 // Server-side admin passcode and optional updated hash credentials
-const DEFAULT_ADMIN_PASSCODE = 'SNEHADIDI';
+// The admin passcode comes ONLY from the server environment (ADMIN_PASSCODE).
+// Never commit a real passcode: this repository is public.
+const DEFAULT_ADMIN_PASSCODE = process.env.ADMIN_PASSCODE || crypto.randomBytes(24).toString('hex');
+if (!process.env.ADMIN_PASSCODE) {
+  console.warn('[security] ADMIN_PASSCODE is not set: admin login stays locked until it is set in the server environment.');
+}
+
+// Brute-force slow-down: the more recent failed admin logins, the longer each attempt waits (max 5s).
+const adminLoginFailures: number[] = [];
+function recentAdminLoginFailures(): number {
+  const cutoff = Date.now() - 10 * 60 * 1000;
+  while (adminLoginFailures.length && adminLoginFailures[0] < cutoff) adminLoginFailures.shift();
+  return adminLoginFailures.length;
+}
+function noteAdminLoginFailure(): void {
+  adminLoginFailures.push(Date.now());
+  if (adminLoginFailures.length > 1000) adminLoginFailures.shift();
+}
 const adminCredentials: {
   email: string | null;
   salt: string | null;
@@ -512,7 +529,7 @@ interface EmailNotificationConfig {
 
 let emailConfig: EmailNotificationConfig = {
   enabled: true,
-  ownerEmail: process.env.OWNER_ALERT_EMAIL || 'lakshyagamer6067@gmail.com',
+  ownerEmail: process.env.OWNER_ALERT_EMAIL || 'jaatlakshya496@gmail.com',
   secondaryEmail: '',
   notifyOnNewApplication: true,
   notifyHighSubsidy: true,
@@ -650,7 +667,11 @@ async function deliverOutboundEmail(params: {
     } catch (err: any) {
       const msg = err?.message || 'SMTP dispatch error';
       console.warn('SMTP dispatch notice:', msg);
-      return { deliveryType: 'SMTP', status: 'Failed', errorMessage: msg };
+      if (!transport.resendApiKey) {
+        return { deliveryType: 'SMTP', status: 'Failed', errorMessage: msg };
+      }
+      // SMTP ports are blocked on many free hosts (e.g. Render free): fall back to Resend over HTTPS.
+      console.warn('Falling back to Resend after SMTP failure.');
     }
   }
 
@@ -702,7 +723,7 @@ async function sendOwnerEmailAlert(appData: any, isTest = false): Promise<EmailN
     return null;
   }
 
-  const recipient = (emailConfig.ownerEmail || 'lakshyagamer6067@gmail.com').trim();
+  const recipient = (emailConfig.ownerEmail || 'jaatlakshya496@gmail.com').trim();
   if (!recipient) return null;
 
   const isHighSubsidy = (Number(appData.subsidyPercent) >= 75) || (Number(appData.totalSubsidyAmount) >= 30000);
@@ -822,7 +843,7 @@ async function sendContactMessageEmailAlert(msgData: any): Promise<EmailNotifica
     return null;
   }
 
-  const recipient = (emailConfig.ownerEmail || 'lakshyagamer6067@gmail.com').trim();
+  const recipient = (emailConfig.ownerEmail || 'jaatlakshya496@gmail.com').trim();
   if (!recipient) return null;
 
   const isFeedback = String(msgData.message || '').startsWith('[Rating:') || msgData.email === 'feedback@sainexcustomer.in';
@@ -920,7 +941,7 @@ async function sendContactMessageEmailAlert(msgData: any): Promise<EmailNotifica
 
 async function sendDocumentUploadEmailAlert(appData: any, addedDocs: any[]): Promise<EmailNotificationLog | null> {
   if (!emailConfig.enabled) return null;
-  const recipient = (emailConfig.ownerEmail || 'lakshyagamer6067@gmail.com').trim();
+  const recipient = (emailConfig.ownerEmail || 'jaatlakshya496@gmail.com').trim();
   if (!recipient) return null;
 
   const cleanName = String(appData.fullName || 'Applicant').replace(/[\r\n]+/g, ' ');
@@ -1990,13 +2011,18 @@ app.post('/api/admin/claim', (_req, res) => {
   return res.status(403).json({ error: 'Admin access is already configured. Please sign in.' });
 });
 
-app.post('/api/admin/login', (req, res) => {
+app.post('/api/admin/login', async (req, res) => {
+  const recentFailures = recentAdminLoginFailures();
+  if (recentFailures >= 3) {
+    await new Promise((resolve) => setTimeout(resolve, Math.min(recentFailures * 400, 5000)));
+  }
   const email = String(req.body?.email || '').trim().toLowerCase();
   const password = String(req.body?.password || '');
 
   if (adminCredentials.passcodeVersion === 2 && adminCredentials.salt && adminCredentials.hash) {
     const { hash } = hashPassword(password, adminCredentials.salt);
     if (!timingSafeMatch(hash, adminCredentials.hash)) {
+      noteAdminLoginFailure();
       return res.status(401).json({ error: 'Invalid admin passcode.' });
     }
     const adminEmail = email || adminCredentials.email || 'admin@sainex.in';
@@ -2005,6 +2031,7 @@ app.post('/api/admin/login', (req, res) => {
   }
 
   if (!timingSafeMatch(password, DEFAULT_ADMIN_PASSCODE)) {
+    noteAdminLoginFailure();
     return res.status(401).json({ error: 'Invalid admin passcode.' });
   }
 
@@ -2122,7 +2149,7 @@ app.put('/api/admin/email-settings', requireAdmin, async (req, res) => {
 });
 
 app.post('/api/admin/email-test', requireAdmin, async (req, res) => {
-  const targetEmail = String(req.body?.email || emailConfig.ownerEmail || 'lakshyagamer6067@gmail.com').trim();
+  const targetEmail = String(req.body?.email || emailConfig.ownerEmail || 'jaatlakshya496@gmail.com').trim();
   const sampleApp = {
     id: 'APP2026-TEST-' + Math.floor(1000 + Math.random() * 9000),
     fullName: 'Lakshya Gamer (Verified Owner)',
