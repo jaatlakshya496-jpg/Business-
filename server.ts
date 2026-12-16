@@ -1999,11 +1999,144 @@ Important Rules:
 // ----------------------------------------------------------------------
 // PRIVATE ADMIN AUTHENTICATION ENDPOINTS
 // ----------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Owner-only admin access through GitHub sign-in (OAuth web flow).
+// Env: GITHUB_CLIENT_ID + GITHUB_CLIENT_SECRET (from a GitHub OAuth App),
+//      ADMIN_GITHUB_USERS  comma-separated GitHub usernames (default: jaatlakshya496-jpg),
+//      ADMIN_BASE_URL      public URL of THIS server (default: https://sainex-led-tv.onrender.com),
+//      ADMIN_ALLOW_PASSCODE=true keeps the passcode login as a break-glass option.
+// When GitHub sign-in is configured, the /admin page does not exist (404) for anyone
+// without a valid owner session, and the passcode login is switched off.
+// ---------------------------------------------------------------------------
+const GITHUB_CLIENT_ID = (process.env.GITHUB_CLIENT_ID || '').trim();
+const GITHUB_CLIENT_SECRET = (process.env.GITHUB_CLIENT_SECRET || '').trim();
+const GITHUB_OAUTH_URL = (process.env.GITHUB_OAUTH_URL || 'https://github.com').replace(/\/+$/, '');
+const GITHUB_API_URL = (process.env.GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, '');
+const ADMIN_BASE_URL = (process.env.ADMIN_BASE_URL || 'https://sainex-led-tv.onrender.com').replace(/\/+$/, '');
+const ADMIN_GITHUB_USERS = (process.env.ADMIN_GITHUB_USERS || 'jaatlakshya496-jpg')
+  .split(',')
+  .map((u) => u.trim().toLowerCase())
+  .filter(Boolean);
+const GITHUB_LOGIN_ENABLED = Boolean(GITHUB_CLIENT_ID && GITHUB_CLIENT_SECRET);
+const ADMIN_ALLOW_PASSCODE = String(process.env.ADMIN_ALLOW_PASSCODE || '').toLowerCase() === 'true';
+const ADMIN_SESSION_COOKIE = 'admin_session';
+const ADMIN_OAUTH_STATE_COOKIE = 'admin_oauth_state';
+
+function readCookie(req: express.Request, name: string): string {
+  const header = String(req.headers.cookie || '');
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx < 0) continue;
+    if (part.slice(0, idx).trim() === name) {
+      try {
+        return decodeURIComponent(part.slice(idx + 1).trim());
+      } catch {
+        return '';
+      }
+    }
+  }
+  return '';
+}
+
+function adminCookieAttrs(maxAgeSeconds: number): string {
+  const secure = ADMIN_BASE_URL.startsWith('https://');
+  return `Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure ? '; Secure' : ''}`;
+}
+
+app.get('/api/admin/github/login', (_req, res) => {
+  if (!GITHUB_LOGIN_ENABLED) return res.status(404).type('text/plain').send('Not found');
+  const state = crypto.randomBytes(24).toString('hex');
+  const params = new URLSearchParams({
+    client_id: GITHUB_CLIENT_ID,
+    redirect_uri: `${ADMIN_BASE_URL}/api/admin/github/callback`,
+    scope: 'read:user',
+    state,
+    allow_signup: 'false'
+  });
+  res.setHeader('Set-Cookie', `${ADMIN_OAUTH_STATE_COOKIE}=${state}; ${adminCookieAttrs(600)}`);
+  res.setHeader('Cache-Control', 'no-store');
+  return res.redirect(302, `${GITHUB_OAUTH_URL}/login/oauth/authorize?${params.toString()}`);
+});
+
+app.get('/api/admin/github/callback', async (req, res) => {
+  if (!GITHUB_LOGIN_ENABLED) return res.status(404).type('text/plain').send('Not found');
+  const clearState = `${ADMIN_OAUTH_STATE_COOKIE}=; ${adminCookieAttrs(0)}`;
+  const code = String(req.query?.code || '');
+  const state = String(req.query?.state || '');
+  const expectedState = readCookie(req, ADMIN_OAUTH_STATE_COOKIE);
+  res.setHeader('Cache-Control', 'no-store');
+  if (!code || !state || !expectedState || !timingSafeMatch(state, expectedState)) {
+    res.setHeader('Set-Cookie', clearState);
+    return res.status(400).type('text/plain').send('Sign-in failed. Please start again.');
+  }
+  try {
+    const tokenRes = await fetch(`${GITHUB_OAUTH_URL}/login/oauth/access_token`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        client_id: GITHUB_CLIENT_ID,
+        client_secret: GITHUB_CLIENT_SECRET,
+        code,
+        redirect_uri: `${ADMIN_BASE_URL}/api/admin/github/callback`
+      }),
+      signal: AbortSignal.timeout(10_000)
+    });
+    const tokenData: any = await tokenRes.json().catch(() => ({}));
+    const accessToken = String(tokenData?.access_token || '');
+    if (!accessToken) throw new Error('GitHub did not return an access token');
+
+    const userRes = await fetch(`${GITHUB_API_URL}/user`, {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'sainex-admin-login'
+      },
+      signal: AbortSignal.timeout(10_000)
+    });
+    const user: any = await userRes.json().catch(() => ({}));
+    const login = String(user?.login || '').toLowerCase();
+    if (!userRes.ok || !login) throw new Error('Could not read the GitHub profile');
+
+    if (!ADMIN_GITHUB_USERS.includes(login)) {
+      console.warn(`[admin] GitHub sign-in rejected for @${login}`);
+      res.setHeader('Set-Cookie', clearState);
+      return res.status(403).type('text/plain').send('Access denied.');
+    }
+
+    const session = createSessionToken(`github:${login}`);
+    res.setHeader('Set-Cookie', [
+      clearState,
+      `${ADMIN_SESSION_COOKIE}=${session}; ${adminCookieAttrs(Math.floor(TOKEN_TTL_MS / 1000))}`
+    ]);
+    return res.redirect(302, '/admin');
+  } catch (err: any) {
+    console.warn('[admin] GitHub sign-in error:', err?.message || err);
+    res.setHeader('Set-Cookie', clearState);
+    return res.status(502).type('text/plain').send('Sign-in failed. Please try again.');
+  }
+});
+
+// The admin page exchanges its signed-in cookie for the bearer token used by the admin API.
+app.get('/api/admin/session', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const cookieToken = readCookie(req, ADMIN_SESSION_COOKIE);
+  const session = cookieToken ? verifySessionToken(cookieToken) : null;
+  if (!session) return res.status(401).json({ error: 'No active session.' });
+  return res.json({ token: cookieToken, admin: { email: session.email, role: 'admin' } });
+});
+
+app.post('/api/admin/logout', (_req, res) => {
+  res.setHeader('Set-Cookie', `${ADMIN_SESSION_COOKIE}=; ${adminCookieAttrs(0)}`);
+  return res.json({ ok: true });
+});
+
 app.get('/api/admin/auth-status', (_req, res) => {
   res.json({
     configured: true,
     envPasscodeActive: true,
-    adminEmail: adminCredentials.email || 'admin@sainex.in'
+    adminEmail: adminCredentials.email || 'admin@sainex.in',
+    githubLogin: GITHUB_LOGIN_ENABLED,
+    passcodeLogin: !GITHUB_LOGIN_ENABLED || ADMIN_ALLOW_PASSCODE
   });
 });
 
@@ -2012,6 +2145,9 @@ app.post('/api/admin/claim', (_req, res) => {
 });
 
 app.post('/api/admin/login', async (req, res) => {
+  if (GITHUB_LOGIN_ENABLED && !ADMIN_ALLOW_PASSCODE) {
+    return res.status(404).json({ error: 'Not found' });
+  }
   const recentFailures = recentAdminLoginFailures();
   if (recentFailures >= 3) {
     await new Promise((resolve) => setTimeout(resolve, Math.min(recentFailures * 400, 5000)));
@@ -2437,6 +2573,18 @@ app.use('/api', (err: any, _req: express.Request, res: express.Response, next: e
 async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
   const PORT = isProd ? (Number(process.env.PORT) || 3000) : 3000;
+
+  // Hide the admin page: with GitHub sign-in on, /admin does not exist for anyone but the signed-in owner.
+  app.get(['/admin', '/admin/*'], (req, res, next) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    if (!GITHUB_LOGIN_ENABLED) return next();
+    const cookieToken = readCookie(req, ADMIN_SESSION_COOKIE);
+    if (!cookieToken || !verifySessionToken(cookieToken)) {
+      return res.status(404).type('text/plain').send('Not found');
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    return next();
+  });
 
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');

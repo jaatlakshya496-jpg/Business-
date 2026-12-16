@@ -18,8 +18,9 @@ interface AdminPortalProps {
 export default function AdminPortal({ onExitToPublic, onSiteConfigUpdated, onCatalogUpdated }: AdminPortalProps) {
   const [token, setToken] = useState<string | null>(null);
   const [adminEmail, setAdminEmail] = useState<string>('');
-  const [authStatus, setAuthStatus] = useState<{ configured: boolean; envPasscodeActive: boolean; adminEmail: string | null } | null>(null);
+  const [authStatus, setAuthStatus] = useState<{ configured: boolean; envPasscodeActive: boolean; adminEmail: string | null; githubLogin?: boolean; passcodeLogin?: boolean } | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [sessionChecking, setSessionChecking] = useState(true);
   const [authError, setAuthError] = useState('');
 
   const [emailInput, setEmailInput] = useState('');
@@ -35,6 +36,20 @@ export default function AdminPortal({ onExitToPublic, onSiteConfigUpdated, onCat
       })
       .catch(() => setAuthError('Unable to reach server.'))
       .finally(() => setAuthLoading(false));
+  }, []);
+
+  // GitHub sign-in: the server keeps the owner signed in with a cookie; trade it for the admin token.
+  useEffect(() => {
+    fetch('/api/admin/session')
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (data?.token) {
+          setToken(data.token);
+          setAdminEmail(data.admin?.email || '');
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => setSessionChecking(false));
   }, []);
 
   const handleClaim = async (e: React.FormEvent) => {
@@ -86,10 +101,27 @@ export default function AdminPortal({ onExitToPublic, onSiteConfigUpdated, onCat
     }
   };
 
-  if (authLoading) {
+  if (authLoading || sessionChecking) {
     return (
       <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center">
         <RefreshCw className="w-8 h-8 animate-spin text-cyan-400" />
+      </div>
+    );
+  }
+
+  if (!token && authStatus?.githubLogin) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-[#071B3A] via-slate-950 to-[#071B3A] flex items-center justify-center px-4 py-12">
+        <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-8 shadow-2xl space-y-6 text-white text-center">
+          <h1 className="text-2xl font-black tracking-tight">Private Sainex Admin Portal</h1>
+          <p className="text-xs text-slate-400">Owner-only access. Sign in with the owner's GitHub account to continue.</p>
+          <a
+            href="/api/admin/github/login"
+            className="w-full inline-flex items-center justify-center bg-[#0757D5] hover:bg-blue-600 text-white py-3.5 rounded-xl font-bold text-sm transition"
+          >
+            Sign in with GitHub
+          </a>
+        </div>
       </div>
     );
   }
@@ -217,7 +249,10 @@ export default function AdminPortal({ onExitToPublic, onSiteConfigUpdated, onCat
     <AuthenticatedAdminDashboard
       token={token}
       adminEmail={adminEmail}
-      onLogout={() => setToken(null)}
+      onLogout={() => {
+        fetch('/api/admin/logout', { method: 'POST' }).catch(() => undefined);
+        setToken(null);
+      }}
       onExitToPublic={onExitToPublic}
       onSiteConfigUpdated={onSiteConfigUpdated}
       onCatalogUpdated={onCatalogUpdated}

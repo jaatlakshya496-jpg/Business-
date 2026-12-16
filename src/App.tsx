@@ -139,8 +139,7 @@ const DEFAULT_SITE_CONFIG = {
 
 function isAdminLocation(): boolean {
   const path = window.location.pathname.toLowerCase();
-  const hash = window.location.hash.toLowerCase();
-  return path === '/admin' || path === '/admin/' || hash === '#/admin';
+  return path === '/admin' || path === '/admin/';
 }
 
 async function copyTextSafe(text: string): Promise<boolean> {
@@ -254,13 +253,6 @@ export default function App() {
       setApplyPrefill(options);
     }
     setCurrentRoute(route);
-    setMobileMenuOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const openAdminPortal = () => {
-    window.history.pushState({}, '', '/admin');
-    setIsAdminRoute(true);
     setMobileMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -505,17 +497,6 @@ export default function App() {
               <button onClick={() => navigateTo('terms')} className="hover:text-white">Terms of Use</button>
               <button onClick={() => navigateTo('contact')} className="hover:text-white">Support</button>
             </div>
-          </div>
-
-          {/* Bottom-most Owner-Only Admin Portal Entry */}
-          <div className="border-t border-blue-900/40 mt-6 pt-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-            <span className="text-slate-500">Private Management Console • Secured with Owner Authentication</span>
-            <button
-              onClick={openAdminPortal}
-              className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl bg-slate-900/90 hover:bg-[#0757D5] text-slate-200 hover:text-white border border-blue-800/70 font-bold transition shadow">
-              <Lock className="w-3.5 h-3.5 text-amber-400" />
-              <span>Admin Portal</span>
-            </button>
           </div>
         </div>
       </footer>
