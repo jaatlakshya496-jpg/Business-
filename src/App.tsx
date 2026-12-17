@@ -257,7 +257,14 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Private Owner-Only Admin Portal (accessed strictly via /admin or #/admin)
+  const openAdminPortal = () => {
+    window.history.pushState({}, '', '/admin');
+    setIsAdminRoute(true);
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Private Owner-Only Admin Portal (opened from the footer button or the /admin address)
   if (isAdminRoute) {
     return (
       <AdminPortal
@@ -432,7 +439,7 @@ export default function App() {
         {currentRoute === 'terms' && <TermsPage siteConfig={siteConfig} />}
       </main>
 
-      {/* Footer (No Admin Portal or Customer Portal links) */}
+      {/* Footer */}
       <footer className="bg-[#071B3A] text-white pt-16 pb-12 border-t border-blue-900">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 mb-12">
@@ -497,6 +504,17 @@ export default function App() {
               <button onClick={() => navigateTo('terms')} className="hover:text-white">Terms of Use</button>
               <button onClick={() => navigateTo('contact')} className="hover:text-white">Support</button>
             </div>
+          </div>
+
+          {/* Owner-only entry to the admin portal (bottom of the page) */}
+          <div className="border-t border-blue-900/40 mt-6 pt-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+            <span className="text-slate-500">Private Management Console • Secured with Owner Authentication</span>
+            <button
+              onClick={openAdminPortal}
+              className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl bg-slate-900/90 hover:bg-[#0757D5] text-slate-200 hover:text-white border border-blue-800/70 font-bold transition shadow">
+              <Lock className="w-3.5 h-3.5 text-amber-400" />
+              <span>Admin Portal</span>
+            </button>
           </div>
         </div>
       </footer>
