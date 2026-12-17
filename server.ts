@@ -529,7 +529,7 @@ interface EmailNotificationConfig {
 
 let emailConfig: EmailNotificationConfig = {
   enabled: true,
-  ownerEmail: process.env.OWNER_ALERT_EMAIL || 'jaatlakshya496@gmail.com',
+  ownerEmail: process.env.OWNER_ALERT_EMAIL || 'lakshyagamer6067@gmail.com',
   secondaryEmail: '',
   notifyOnNewApplication: true,
   notifyHighSubsidy: true,
@@ -723,7 +723,7 @@ async function sendOwnerEmailAlert(appData: any, isTest = false): Promise<EmailN
     return null;
   }
 
-  const recipient = (emailConfig.ownerEmail || 'jaatlakshya496@gmail.com').trim();
+  const recipient = (emailConfig.ownerEmail || 'lakshyagamer6067@gmail.com').trim();
   if (!recipient) return null;
 
   const isHighSubsidy = (Number(appData.subsidyPercent) >= 75) || (Number(appData.totalSubsidyAmount) >= 30000);
@@ -843,7 +843,7 @@ async function sendContactMessageEmailAlert(msgData: any): Promise<EmailNotifica
     return null;
   }
 
-  const recipient = (emailConfig.ownerEmail || 'jaatlakshya496@gmail.com').trim();
+  const recipient = (emailConfig.ownerEmail || 'lakshyagamer6067@gmail.com').trim();
   if (!recipient) return null;
 
   const isFeedback = String(msgData.message || '').startsWith('[Rating:') || msgData.email === 'feedback@sainexcustomer.in';
@@ -941,7 +941,7 @@ async function sendContactMessageEmailAlert(msgData: any): Promise<EmailNotifica
 
 async function sendDocumentUploadEmailAlert(appData: any, addedDocs: any[]): Promise<EmailNotificationLog | null> {
   if (!emailConfig.enabled) return null;
-  const recipient = (emailConfig.ownerEmail || 'jaatlakshya496@gmail.com').trim();
+  const recipient = (emailConfig.ownerEmail || 'lakshyagamer6067@gmail.com').trim();
   if (!recipient) return null;
 
   const cleanName = String(appData.fullName || 'Applicant').replace(/[\r\n]+/g, ' ');
@@ -2285,7 +2285,7 @@ app.put('/api/admin/email-settings', requireAdmin, async (req, res) => {
 });
 
 app.post('/api/admin/email-test', requireAdmin, async (req, res) => {
-  const targetEmail = String(req.body?.email || emailConfig.ownerEmail || 'jaatlakshya496@gmail.com').trim();
+  const targetEmail = String(req.body?.email || emailConfig.ownerEmail || 'lakshyagamer6067@gmail.com').trim();
   const sampleApp = {
     id: 'APP2026-TEST-' + Math.floor(1000 + Math.random() * 9000),
     fullName: 'Lakshya Gamer (Verified Owner)',

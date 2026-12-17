@@ -289,7 +289,7 @@ function AuthenticatedAdminDashboard({
   // Email Notification Service States
   const [emailConfig, setEmailConfig] = useState<any>({
     enabled: true,
-    ownerEmail: adminEmail || 'jaatlakshya496@gmail.com',
+    ownerEmail: adminEmail || 'lakshyagamer6067@gmail.com',
     secondaryEmail: '',
     notifyOnNewApplication: true,
     notifyHighSubsidy: true,
@@ -1906,7 +1906,7 @@ function AuthenticatedAdminDashboard({
                         smtpHost: 'smtp.gmail.com',
                         smtpPort: 465,
                         smtpSecure: true,
-                        smtpUser: prev.smtpUser || prev.ownerEmail || 'jaatlakshya496@gmail.com'
+                        smtpUser: prev.smtpUser || prev.ownerEmail || 'lakshyagamer6067@gmail.com'
                       }));
                     }}
                     className="shrink-0 bg-amber-400 hover:bg-amber-300 text-[#071B3A] font-black px-4 py-2 rounded-xl transition">
@@ -2043,7 +2043,7 @@ function AuthenticatedAdminDashboard({
                                 smtpHost: 'smtp.gmail.com',
                                 smtpPort: 465,
                                 smtpSecure: true,
-                                smtpUser: prev.smtpUser || prev.ownerEmail || 'jaatlakshya496@gmail.com'
+                                smtpUser: prev.smtpUser || prev.ownerEmail || 'lakshyagamer6067@gmail.com'
                               }))
                             }
                             className="w-full bg-blue-500/15 hover:bg-blue-500/25 text-cyan-300 border border-blue-500/30 font-bold py-2 px-3 rounded-lg text-[11px] transition">
