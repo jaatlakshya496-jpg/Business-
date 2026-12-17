@@ -1,1 +1,9 @@
 @import "tailwindcss";
+
+:root {
+  --sainex-ink: #071B3A;
+  --sainex-primary: #0757D5;
+  --sainex-accent: #00A6E8;
+  --sainex-soft: #0B2D66;
+  --sainex-bg: #F4F8FF;
+}

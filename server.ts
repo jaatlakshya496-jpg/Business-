@@ -394,7 +394,11 @@ let siteConfig = {
     apply: true,
     track: true,
     contact: true
-  }
+  },
+  primaryColor: '#0757D5',
+  accentColor: '#00A6E8',
+  inkColor: '#071B3A',
+  bgColor: '#F4F8FF'
 };
 
 interface EmailNotificationConfig {
@@ -411,11 +415,13 @@ interface EmailNotificationConfig {
   smtpUser: string;
   smtpPassword: string;
   smtpSecure: boolean;
+  resendApiKey: string;
+  resendFromEmail: string;
 }
 
 let emailConfig: EmailNotificationConfig = {
   enabled: true,
-  ownerEmail: process.env.OWNER_ALERT_EMAIL || 'lakshyagamer6067@gmail.com',
+  ownerEmail: process.env.OWNER_ALERT_EMAIL || 'jaatlakshya496@gmail.com',
   secondaryEmail: '',
   notifyOnNewApplication: true,
   notifyHighSubsidy: true,
@@ -426,7 +432,9 @@ let emailConfig: EmailNotificationConfig = {
   smtpPort: Number(process.env.SMTP_PORT) || 587,
   smtpUser: process.env.SMTP_USER || '',
   smtpPassword: process.env.SMTP_PASSWORD || '',
-  smtpSecure: false
+  smtpSecure: false,
+  resendApiKey: process.env.RESEND_API_KEY || '',
+  resendFromEmail: process.env.RESEND_FROM_EMAIL || ''
 };
 
 interface EmailNotificationLog {
@@ -441,7 +449,7 @@ interface EmailNotificationLog {
   applicationId?: string;
   applicantName?: string;
   sentAt: string;
-  deliveryType: 'SMTP' | 'Internal Service';
+  deliveryType: 'Resend' | 'SMTP' | 'Internal Service';
   details?: Record<string, any>;
 }
 
@@ -460,6 +468,41 @@ const db: {
   emailLogs: []
 };
 
+async function sendViaResend(opts: { to: string; subject: string; html: string; text: string }): Promise<{ ok: boolean; error?: string }> {
+  // Prefer the key saved from the Admin Portal, then fall back to server env secrets.
+  const resendApiKey = (emailConfig.resendApiKey || process.env.RESEND_API_KEY || '').trim();
+  if (!resendApiKey) {
+    return { ok: false, error: 'Resend API key is not configured. Add it in Admin Portal → Email Alerts or set RESEND_API_KEY.' };
+  }
+  const fromAddress =
+    (emailConfig.resendFromEmail || '').trim() ||
+    (process.env.RESEND_FROM_EMAIL || '').trim() ||
+    `${emailConfig.senderName} <${emailConfig.senderEmail}>`;
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${resendApiKey}`
+      },
+      body: JSON.stringify({
+        from: fromAddress,
+        to: [opts.to],
+        subject: opts.subject,
+        html: opts.html,
+        text: opts.text
+      })
+    });
+    const data: any = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, error: String(data?.message || `Resend API responded with status ${res.status}`) };
+    }
+    return { ok: true };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Resend request failed.' };
+  }
+}
+
 async function sendOwnerEmailAlert(appData: any, isTest = false): Promise<EmailNotificationLog | null> {
   if (!emailConfig.enabled && !isTest) {
     return null;
@@ -472,7 +515,9 @@ async function sendOwnerEmailAlert(appData: any, isTest = false): Promise<EmailN
   if (!recipient) return null;
 
   const isHighSubsidy = (Number(appData.subsidyPercent) >= 75) || (Number(appData.totalSubsidyAmount) >= 30000);
-  const subjectPrefix = isTest ? '🧪 [TEST ALERT]' : (isHighSubsidy ? '🚨 [HIGH SUBSIDY ALERT]' : '🔔 [NEW SUBSIDY ALERT]');
+  // The priority 🚨 badge is optional; when disabled the alert is still dispatched as a normal new-application email.
+  const showHighSubsidyBadge = isHighSubsidy && (emailConfig.notifyHighSubsidy || isTest);
+  const subjectPrefix = isTest ? '🧪 [TEST ALERT]' : (showHighSubsidyBadge ? '🚨 [HIGH SUBSIDY ALERT]' : '🔔 [NEW SUBSIDY ALERT]');
   const subject = `${subjectPrefix} Application ${appData.id}: ${appData.fullName} (${appData.subsidyPercent}% Subsidy • ${appData.tvModel})`;
 
   const htmlBody = `
@@ -539,10 +584,23 @@ async function sendOwnerEmailAlert(appData: any, isTest = false): Promise<EmailN
     </html>
   `;
 
-  let deliveryType: 'SMTP' | 'Internal Service' = 'Internal Service';
-  let status: 'Delivered' | 'Queued' | 'Failed' = 'Delivered';
+  let deliveryType: 'Resend' | 'SMTP' | 'Internal Service' = 'Internal Service';
+  let status: 'Delivered' | 'Queued' | 'Failed' = 'Failed';
 
-  if (emailConfig.smtpHost && emailConfig.smtpUser && emailConfig.smtpPassword) {
+  const resendDispatch = await sendViaResend({
+    to: recipient,
+    subject,
+    html: htmlBody,
+    text: `New Subsidy Application: ${appData.id} - ${appData.fullName}. TV Model: ${appData.tvModel}. ${appData.subsidyPercent}% Subsidy (₹${appData.monthlySubsidyAmount}/mo for ${appData.subsidyMonths} months). Mobile: ${appData.mobile}.`
+  });
+  if (resendDispatch.ok) {
+    deliveryType = 'Resend';
+    status = 'Delivered';
+  } else {
+    status = 'Failed';
+  }
+
+  if (deliveryType === 'Internal Service' && emailConfig.smtpHost && emailConfig.smtpUser && emailConfig.smtpPassword) {
     try {
       const transporter = nodemailer.createTransport({
         host: emailConfig.smtpHost,
@@ -566,7 +624,7 @@ async function sendOwnerEmailAlert(appData: any, isTest = false): Promise<EmailN
     } catch (err: any) {
       console.warn('SMTP dispatch notice:', err?.message);
       deliveryType = 'Internal Service';
-      status = 'Delivered';
+      status = 'Failed';
     }
   }
 
@@ -678,10 +736,21 @@ async function sendApplicantStatusEmail(
     </html>
   `;
 
-  let deliveryType: 'SMTP' | 'Internal Service' = 'Internal Service';
-  let deliveryStatus: 'Delivered' | 'Queued' | 'Failed' = 'Delivered';
+  let deliveryType: 'Resend' | 'SMTP' | 'Internal Service' = 'Internal Service';
+  let deliveryStatus: 'Delivered' | 'Queued' | 'Failed' = 'Failed';
 
-  if (emailConfig.smtpHost && emailConfig.smtpUser && emailConfig.smtpPassword) {
+  const resendStatusDispatch = await sendViaResend({
+    to: recipient,
+    subject,
+    html: htmlBody,
+    text: `${headline} Application ID: ${appData.id}. Status: ${nextStatus}. Remarks: ${appData.adminRemarks || ''}`
+  });
+  if (resendStatusDispatch.ok) {
+    deliveryType = 'Resend';
+    deliveryStatus = 'Delivered';
+  }
+
+  if (deliveryType === 'Internal Service' && emailConfig.smtpHost && emailConfig.smtpUser && emailConfig.smtpPassword) {
     try {
       const transporter = nodemailer.createTransport({
         host: emailConfig.smtpHost,
@@ -704,7 +773,7 @@ async function sendApplicantStatusEmail(
     } catch (err: any) {
       console.warn('Applicant status SMTP notice:', err?.message);
       deliveryType = 'Internal Service';
-      deliveryStatus = 'Delivered';
+      deliveryStatus = 'Failed';
     }
   }
 
@@ -815,6 +884,11 @@ app.post('/api/auth/signup', async (req, res) => {
   }
   if (password.length < 6) {
     return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+  }
+
+  // Security: The private Admin account must never be created via the public customer sign-up flow.
+  if (adminCredentials.email && email === adminCredentials.email) {
+    return res.status(403).json({ error: 'This is the private admin account and cannot be registered here.' });
   }
 
   if (isSupabaseConfigured()) {
@@ -1202,12 +1276,40 @@ app.get('/api/loyalty/og-card.svg', (req, res) => {
 
 const REGIONAL_MAHARASHTRA_HUBS: Array<{ district: string; state: string; eta: string; localOffer: string; extraDiscountPct: number }> = [
   { district: 'Pune', state: 'Maharashtra', eta: 'Same-Day Factory Gate Dispatch', localOffer: 'Factory-Direct ₹1,500 Extra Bonus + Free Wall Mount', extraDiscountPct: 5 },
-  { district: 'Mumbai', state: 'Maharashtra', eta: '24-Hour Metro Express Delivery', localOffer: 'Free Soundbar Wall Kit + Priority Installation', extraDiscountPct: 4 },
+  { district: 'Mumbai City', state: 'Maharashtra', eta: '24-Hour Metro Express Delivery', localOffer: 'Free Soundbar Wall Kit + Priority Installation', extraDiscountPct: 4 },
+  { district: 'Mumbai Suburban', state: 'Maharashtra', eta: '24-Hour Metro Express Delivery', localOffer: 'Free Wall-Mount + Priority Home Demo', extraDiscountPct: 4 },
   { district: 'Thane', state: 'Maharashtra', eta: '24-Hour Express Hub Dispatch', localOffer: 'Extra ₹1,200 Exchange Bonus + Zero-Fee Setup', extraDiscountPct: 4 },
   { district: 'Nagpur', state: 'Maharashtra', eta: '24-48 Hour Vidarbha Hub Dispatch', localOffer: 'Free Voltage Stabilizer + Express Subsidy Desk', extraDiscountPct: 4 },
   { district: 'Nashik', state: 'Maharashtra', eta: '24-Hour Regional Hub Dispatch', localOffer: 'Extra ₹1,000 Cashback on UPI + Free Installation', extraDiscountPct: 3 },
-  { district: 'Aurangabad', state: 'Maharashtra', eta: '24-48 Hour Regional Dispatch', localOffer: 'Free HDMI 2.1 Cable + Priority KYC Pickup', extraDiscountPct: 3 },
+  { district: 'Chhatrapati Sambhajinagar', state: 'Maharashtra', eta: '24-48 Hour Regional Dispatch', localOffer: 'Free HDMI 2.1 Cable + Priority KYC Pickup', extraDiscountPct: 3 },
+  { district: 'Solapur', state: 'Maharashtra', eta: '48-Hour District Hub Delivery', localOffer: 'Free Wall-Mount + Doorstep Installation', extraDiscountPct: 3 },
+  { district: 'Kolhapur', state: 'Maharashtra', eta: '48-Hour District Hub Delivery', localOffer: 'Extra ₹800 Old TV Exchange Bonus + Free Setup', extraDiscountPct: 3 },
+  { district: 'Satara', state: 'Maharashtra', eta: '48-Hour District Hub Delivery', localOffer: 'Free Wall-Mount + Priority Demo', extraDiscountPct: 3 },
+  { district: 'Sangli', state: 'Maharashtra', eta: '48-Hour District Hub Delivery', localOffer: 'Free HDMI Cable + Zero-Fee Installation', extraDiscountPct: 3 },
+  { district: 'Ahilyanagar', state: 'Maharashtra', eta: '24-48 Hour Regional Dispatch', localOffer: 'Extra ₹1,000 Exchange Bonus + Free Setup', extraDiscountPct: 3 },
+  { district: 'Raigad', state: 'Maharashtra', eta: '48-Hour Coastal Express Dispatch', localOffer: 'Free Wall-Mount + Priority Installation', extraDiscountPct: 3 },
+  { district: 'Palghar', state: 'Maharashtra', eta: '48-Hour Coastal Express Dispatch', localOffer: 'Free Surge Protector + Free Setup', extraDiscountPct: 3 },
+  { district: 'Jalgaon', state: 'Maharashtra', eta: '48-Hour North Maharashtra Dispatch', localOffer: 'Free Voltage Stabilizer + Priority KYC', extraDiscountPct: 3 },
+  { district: 'Amravati', state: 'Maharashtra', eta: '48-Hour Vidarbha Regional Dispatch', localOffer: 'Priority Subsidy Verification Desk', extraDiscountPct: 3 },
+  { district: 'Nanded', state: 'Maharashtra', eta: '48-Hour Marathwada Dispatch', localOffer: 'Free Wall-Mount + Doorstep Setup', extraDiscountPct: 3 },
+  { district: 'Akola', state: 'Maharashtra', eta: '48-Hour Vidarbha Regional Dispatch', localOffer: 'Instant ₹750 Cashback on UPI Delivery', extraDiscountPct: 3 },
+  { district: 'Latur', state: 'Maharashtra', eta: '48-Hour Marathwada Dispatch', localOffer: 'Free HDMI Cable + Free Installation', extraDiscountPct: 3 },
+  { district: 'Dhule', state: 'Maharashtra', eta: '48-Hour North Maharashtra Dispatch', localOffer: 'Free Wall-Mount + Priority Demo', extraDiscountPct: 3 },
+  { district: 'Ratnagiri', state: 'Maharashtra', eta: '48-Hour Coastal Express Dispatch', localOffer: 'Free Surge Guard + Priority Installation', extraDiscountPct: 3 },
+  { district: 'Sindhudurg', state: 'Maharashtra', eta: '48-Hour Coastal Express Dispatch', localOffer: 'Free Wall-Mount + Doorstep Document Pickup', extraDiscountPct: 3 },
 ];
+
+const MAHARASHTRA_DISTRICT_ALIASES: Record<string, string> = {
+  mumbai: 'mumbai city',
+  aurangabad: 'chhatrapati sambhajinagar',
+  ahmednagar: 'ahilyanagar',
+};
+
+function findMaharashtraHub(district: string) {
+  const normalized = district.trim().toLowerCase();
+  const canonical = MAHARASHTRA_DISTRICT_ALIASES[normalized] || normalized;
+  return REGIONAL_MAHARASHTRA_HUBS.find(h => h.district.toLowerCase() === canonical) || null;
+}
 
 app.get('/api/loyalty/district-offers', (req, res) => {
   const rawDistrict = String(req.query?.district || 'Pune').trim() || 'Pune';
@@ -1215,7 +1317,7 @@ app.get('/api/loyalty/district-offers', (req, res) => {
   const normalizedDistrict = rawDistrict.toLowerCase();
 
   const haryanaMatch = HARYANA_HUBS.find(h => h.district.toLowerCase() === normalizedDistrict);
-  const maharashtraMatch = REGIONAL_MAHARASHTRA_HUBS.find(h => h.district.toLowerCase() === normalizedDistrict);
+  const maharashtraMatch = findMaharashtraHub(rawDistrict);
 
   const resolvedState = haryanaMatch
     ? 'Haryana'
@@ -1386,12 +1488,22 @@ app.post('/api/applications', async (req, res) => {
   const mobile = String(body.mobile || '').trim();
   const email = String(body.email || '').trim();
   const address = String(body.address || '').trim();
-  const district = String(body.district || '').trim();
+  const rawDistrict = String(body.district || '').trim();
   const pincode = String(body.pincode || '').trim();
 
-  if (!fullName || !mobile || !email || !address || !district || !pincode) {
+  if (!fullName || !mobile || !email || !address || !rawDistrict || !pincode) {
     return res.status(400).json({ error: 'Please fill all required applicant fields.' });
   }
+
+  // Resolve the district against the supported service hubs and infer the state when possible.
+  const haryanaDistrict = HARYANA_HUBS.find(h => h.district.toLowerCase() === rawDistrict.toLowerCase());
+  const maharashtraDistrict = findMaharashtraHub(rawDistrict);
+  const district = haryanaDistrict?.district || maharashtraDistrict?.district || rawDistrict;
+  const state = haryanaDistrict
+    ? 'Haryana'
+    : maharashtraDistrict
+    ? 'Maharashtra'
+    : String(body.state || '').trim() || 'Maharashtra';
 
   const subsidyPercent = Math.min(80, Math.max(50, Number(body.subsidyPercent) || 70));
   const subsidyMonths = Math.min(12, Math.max(8, Number(body.subsidyMonths) || 12));
@@ -1496,6 +1608,108 @@ app.post('/api/applications/:id/documents', async (req, res) => {
   res.json({ success: true, id: appItem.id, documents: appItem.documents });
 });
 
+async function sendContactOwnerEmail(msg: { name: string; email: string; mobile: string; message: string }): Promise<EmailNotificationLog | null> {
+  if (!emailConfig.enabled) return null;
+  const recipient = (emailConfig.ownerEmail || 'jaatlakshya496@gmail.com').trim();
+  if (!recipient) return null;
+
+  const subject = `📩 [CONTACT MESSAGE] ${msg.name} — Sainex LED TV Manufacturing Point`;
+  const htmlBody = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #071B3A; margin: 0; padding: 24px; color: #1e293b; }
+        .card { max-width: 620px; margin: 0 auto; background: #ffffff; border-radius: 20px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+        .header { background: linear-gradient(135deg, #071B3A 0%, #0757D5 100%); padding: 28px; text-align: center; color: #ffffff; }
+        .brand { font-size: 13px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: #38bdf8; }
+        .title { font-size: 20px; font-weight: 900; margin: 8px 0 0 0; }
+        .content { padding: 28px; }
+        .message-box { background: #F4F8FF; border: 1px solid #dbeafe; border-radius: 14px; padding: 16px; font-size: 14px; line-height: 1.6; color: #0f172a; }
+        .footer { background: #f8fafc; padding: 16px; text-align: center; font-size: 11px; color: #94a3b8; border-top: 1px solid #e2e8f0; }
+      </style>
+    </head>
+    <body>
+      <div class="card">
+        <div class="header">
+          <div class="brand">Sainex LED TV Manufacturing Point • Pune, Maharashtra</div>
+          <div class="title">📩 New Website Contact Message</div>
+        </div>
+        <div class="content">
+          <div class="message-box">
+            <strong>From:</strong> ${msg.name}<br />
+            <strong>Email:</strong> ${msg.email}<br />
+            ${msg.mobile ? ('<strong>Mobile:</strong> ' + msg.mobile + '<br />') : ''}
+            <strong>Message:</strong><br />
+            ${msg.message}
+          </div>
+        </div>
+        <div class="footer">
+          This is an automated notification from the Sainex LED TV Manufacturing Point Alert Dispatcher.<br />
+          Delivered to Owner: ${recipient}
+        </div>
+      </div>
+    </body>
+    </html>
+  `;
+
+  const textBody = `New Website Contact Message from ${msg.name} (${msg.email}). ${msg.mobile ? 'Mobile: ' + msg.mobile + '. ' : ''}Message: ${msg.message}`;
+
+  let deliveryType: 'Resend' | 'SMTP' | 'Internal Service' = 'Internal Service';
+  let status: 'Delivered' | 'Queued' | 'Failed' = 'Failed';
+
+  const resendDispatch = await sendViaResend({ to: recipient, subject, html: htmlBody, text: textBody });
+  if (resendDispatch.ok) {
+    deliveryType = 'Resend';
+    status = 'Delivered';
+  } else if (emailConfig.smtpHost && emailConfig.smtpUser && emailConfig.smtpPassword) {
+    try {
+      const transporter = nodemailer.createTransport({
+        host: emailConfig.smtpHost,
+        port: emailConfig.smtpPort || 587,
+        secure: Boolean(emailConfig.smtpSecure),
+        auth: { user: emailConfig.smtpUser, pass: emailConfig.smtpPassword }
+      });
+      await transporter.sendMail({
+        from: `"${emailConfig.senderName}" <${emailConfig.senderEmail}>`,
+        to: recipient,
+        subject,
+        html: htmlBody,
+        text: textBody
+      });
+      deliveryType = 'SMTP';
+      status = 'Delivered';
+    } catch (err: any) {
+      console.warn('Contact SMTP dispatch notice:', err?.message);
+      deliveryType = 'Internal Service';
+      status = 'Failed';
+    }
+  }
+
+  const logEntry: EmailNotificationLog = {
+    id: 'email-contact-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+    recipient,
+    recipientType: 'Owner',
+    statusTrigger: 'Contact',
+    subject,
+    previewText: `New contact message from ${msg.name}: ${msg.message.slice(0, 90)}`,
+    htmlBody,
+    status,
+    sentAt: new Date().toISOString(),
+    deliveryType,
+    details: { source: 'contact', name: msg.name, email: msg.email, mobile: msg.mobile }
+  };
+
+  db.emailLogs = db.emailLogs || [];
+  db.emailLogs.unshift(logEntry);
+  if (db.emailLogs.length > 100) db.emailLogs.pop();
+
+  void insertSupabaseEmailLog(logEntry);
+  broadcastAdminEvent('new_email_notification', logEntry);
+  return logEntry;
+}
+
 app.post('/api/contact', async (req, res) => {
   const name = String(req.body?.name || '').trim();
   const email = String(req.body?.email || '').trim();
@@ -1516,6 +1730,12 @@ app.post('/api/contact', async (req, res) => {
   db.messages.unshift(newMessage);
   await upsertSupabaseMessage(newMessage);
   broadcastAdminEvent('new_message', newMessage);
+
+  // Route every public form message (contact + feedback) to the owner inbox via Resend
+  sendContactOwnerEmail(newMessage).catch(err => {
+    console.error('Owner contact email dispatch error:', err?.message || err);
+  });
+
   res.status(201).json({ success: true, message: 'Message sent successfully' });
 });
 
@@ -1851,7 +2071,9 @@ app.put('/api/admin/email-settings', requireAdmin, async (req, res) => {
     smtpPort: Number(incoming.smtpPort) || emailConfig.smtpPort,
     smtpUser: typeof incoming.smtpUser === 'string' ? incoming.smtpUser.trim() : emailConfig.smtpUser,
     smtpPassword: typeof incoming.smtpPassword === 'string' ? incoming.smtpPassword.trim() : emailConfig.smtpPassword,
-    smtpSecure: typeof incoming.smtpSecure === 'boolean' ? incoming.smtpSecure : emailConfig.smtpSecure
+    smtpSecure: typeof incoming.smtpSecure === 'boolean' ? incoming.smtpSecure : emailConfig.smtpSecure,
+    resendApiKey: typeof incoming.resendApiKey === 'string' ? incoming.resendApiKey.trim() : emailConfig.resendApiKey,
+    resendFromEmail: typeof incoming.resendFromEmail === 'string' ? incoming.resendFromEmail.trim() : emailConfig.resendFromEmail
   };
   await saveSupabaseSetting('email_config', emailConfig);
   res.json({ success: true, config: emailConfig });
@@ -1992,6 +2214,10 @@ app.put('/api/admin/site-config', requireAdmin, async (req, res) => {
     footerDescription: typeof incoming.footerDescription === 'string' ? incoming.footerDescription : siteConfig.footerDescription,
     navLabels: incoming.navLabels ? { ...siteConfig.navLabels, ...incoming.navLabels } : siteConfig.navLabels,
     navVisibility: incoming.navVisibility ? { ...siteConfig.navVisibility, ...incoming.navVisibility } : siteConfig.navVisibility,
+    primaryColor: typeof incoming.primaryColor === 'string' && incoming.primaryColor.trim() ? incoming.primaryColor.trim() : siteConfig.primaryColor,
+    accentColor: typeof incoming.accentColor === 'string' && incoming.accentColor.trim() ? incoming.accentColor.trim() : siteConfig.accentColor,
+    inkColor: typeof incoming.inkColor === 'string' && incoming.inkColor.trim() ? incoming.inkColor.trim() : siteConfig.inkColor,
+    bgColor: typeof incoming.bgColor === 'string' && incoming.bgColor.trim() ? incoming.bgColor.trim() : siteConfig.bgColor,
   };
   await saveSupabaseSetting('site_config', siteConfig);
   res.json(siteConfig);

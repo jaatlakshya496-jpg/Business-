@@ -116,7 +116,7 @@ const TIER_BADGE_STYLES: Record<string, string> = {
   Bronze: 'bg-amber-700 text-amber-50 border border-amber-400/60',
   Silver: 'bg-slate-200 text-slate-900 border border-slate-300',
   Gold: 'bg-amber-300 text-amber-950 border border-yellow-200',
-  Platinum: 'bg-cyan-200 text-[#071B3A] border border-cyan-400',
+  Platinum: 'bg-cyan-200 text-[var(--sainex-ink)] border border-cyan-400',
 };
 
 async function copyTextSafe(text: string): Promise<boolean> {
@@ -347,7 +347,7 @@ export function D3Sparkline({
             cx={xScale(activeIdx)}
             cy={yScale(data[activeIdx])}
             r="3.5"
-            fill="#071B3A"
+            fill="var(--sainex-ink)"
             stroke="#ffffff"
             strokeWidth="1.5"
           />
@@ -367,7 +367,7 @@ export function D3Sparkline({
       </svg>
       {activeIdx !== null && (
         <div
-          className="absolute z-30 pointer-events-none -top-6 transform -translate-x-1/2 bg-[#071B3A] text-white text-[9px] font-black px-1.5 py-0.5 rounded shadow whitespace-nowrap"
+          className="absolute z-30 pointer-events-none -top-6 transform -translate-x-1/2 bg-[var(--sainex-ink)] text-white text-[9px] font-black px-1.5 py-0.5 rounded shadow whitespace-nowrap"
           style={{ left: xScale(activeIdx) }}
         >
           {data[activeIdx].toLocaleString()} pts (D{activeIdx + 1})
@@ -518,8 +518,8 @@ function D3RankHistoryChart({
       >
         <defs>
           <linearGradient id="modal-rank-grad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#0757D5" stopOpacity="0.25" />
-            <stop offset="100%" stopColor="#0757D5" stopOpacity="0.0" />
+            <stop offset="0%" stopColor="var(--sainex-primary)" stopOpacity="0.25" />
+            <stop offset="100%" stopColor="var(--sainex-primary)" stopOpacity="0.0" />
           </linearGradient>
         </defs>
 
@@ -551,7 +551,7 @@ function D3RankHistoryChart({
         <path
           d={lineD}
           fill="none"
-          stroke="#0757D5"
+          stroke="var(--sainex-primary)"
           strokeWidth="3"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -599,7 +599,7 @@ function D3RankHistoryChart({
               cx={xScale(hoverIdx)}
               cy={yScale(history[hoverIdx].rank)}
               r="6.5"
-              fill="#071B3A"
+              fill="var(--sainex-ink)"
               stroke="#ffffff"
               strokeWidth="2"
             />
@@ -609,7 +609,7 @@ function D3RankHistoryChart({
 
       {hoverIdx !== null && (
         <div
-          className="absolute -top-11 z-30 pointer-events-none transform -translate-x-1/2 bg-[#071B3A] text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-lg border border-blue-400/30 whitespace-nowrap space-x-2"
+          className="absolute -top-11 z-30 pointer-events-none transform -translate-x-1/2 bg-[var(--sainex-ink)] text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-lg border border-blue-400/30 whitespace-nowrap space-x-2"
           style={{ left: `${(xScale(hoverIdx) / width) * 100}%` }}
         >
           <span className="text-amber-300 font-black">Rank #{history[hoverIdx].rank}</span>
@@ -888,14 +888,14 @@ export default function ReferralLeaderboard({
     <div className="rounded-2xl border border-blue-200 bg-white overflow-hidden shadow-md">
       {/* 1.91:1 Open Graph Snapshot Banner */}
       <div
-        className={`relative bg-gradient-to-br from-[#071B3A] via-[#0B2D66] to-[#0757D5] text-white ${
+        className={`relative bg-gradient-to-br from-[var(--sainex-ink)] via-[var(--sainex-soft)] to-[var(--sainex-primary)] text-white ${
           compact ? 'p-4' : 'p-5 sm:p-6'
         } overflow-hidden`}
       >
         <div className="absolute -right-10 -top-10 w-36 h-36 rounded-full bg-cyan-400/15 blur-xl pointer-events-none" />
         <div className="relative z-10 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center space-x-1.5 bg-amber-400 text-[#071B3A] text-[10px] font-black px-2.5 py-1 rounded-full uppercase tracking-wider">
+            <span className="inline-flex items-center space-x-1.5 bg-amber-400 text-[var(--sainex-ink)] text-[10px] font-black px-2.5 py-1 rounded-full uppercase tracking-wider">
               <Trophy className="w-3 h-3" />
               <span>Sainex Leaderboard Card</span>
             </span>
@@ -969,7 +969,7 @@ export default function ReferralLeaderboard({
             </span>
           </span>
         </div>
-        <p className="text-xs sm:text-sm font-black text-[#071B3A] leading-snug line-clamp-2">
+        <p className="text-xs sm:text-sm font-black text-[var(--sainex-ink)] leading-snug line-clamp-2">
           {ogSnapshot.title}
         </p>
         <p className="text-[11px] text-slate-600 leading-relaxed line-clamp-2">
@@ -981,7 +981,7 @@ export default function ReferralLeaderboard({
             <button
               type="button"
               onClick={() => setShowOgMetaInspector(prev => !prev)}
-              className="inline-flex items-center space-x-1.5 text-[11px] font-bold text-[#0757D5] hover:text-blue-800 transition"
+              className="inline-flex items-center space-x-1.5 text-[11px] font-bold text-[var(--sainex-primary)] hover:text-blue-800 transition"
             >
               <Code2 className="w-3.5 h-3.5" />
               <span>{showOgMetaInspector ? 'Hide Open Graph Meta Tags' : 'Inspect Open Graph Meta Tags'}</span>
@@ -990,7 +990,7 @@ export default function ReferralLeaderboard({
               href={ogSnapshot.image}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center space-x-1 text-[11px] font-bold text-slate-600 hover:text-[#071B3A] transition"
+              className="inline-flex items-center space-x-1 text-[11px] font-bold text-slate-600 hover:text-[var(--sainex-ink)] transition"
             >
               <ExternalLink className="w-3 h-3" />
               <span>Open OG Card Image</span>
@@ -999,7 +999,7 @@ export default function ReferralLeaderboard({
         )}
 
         {!compact && showOgMetaInspector && (
-          <div className="mt-2 bg-[#071B3A] text-blue-100 rounded-xl p-3 text-[11px] font-mono space-y-1 overflow-x-auto">
+          <div className="mt-2 bg-[var(--sainex-ink)] text-blue-100 rounded-xl p-3 text-[11px] font-mono space-y-1 overflow-x-auto">
             <div>
               <span className="text-amber-300">og:title</span> = &quot;{ogSnapshot.title}&quot;
             </div>
@@ -1032,13 +1032,13 @@ export default function ReferralLeaderboard({
               <span>Community Leaderboard</span>
             </span>
             {leaderboardScope === 'district' && (
-              <span className="bg-blue-100 text-[#0757D5] text-xs font-black px-3 py-1 rounded-full inline-flex items-center space-x-1">
+              <span className="bg-blue-100 text-[var(--sainex-primary)] text-xs font-black px-3 py-1 rounded-full inline-flex items-center space-x-1">
                 <MapPin className="w-3.5 h-3.5" />
                 <span>District View: {registeredDistrict}</span>
               </span>
             )}
           </div>
-          <h2 className="text-2xl font-black text-[#071B3A] mt-1">
+          <h2 className="text-2xl font-black text-[var(--sainex-ink)] mt-1">
             Referral Leaderboard — Top Loyalty Point Earners
           </h2>
           <p className="text-sm text-slate-600">
@@ -1048,7 +1048,7 @@ export default function ReferralLeaderboard({
 
         <div className="relative flex flex-wrap items-center gap-2 shrink-0">
           {totalParticipants > 0 && (
-            <span className="text-xs font-bold bg-blue-50 text-[#0757D5] border border-blue-200 px-3 py-2 rounded-xl">
+            <span className="text-xs font-bold bg-blue-50 text-[var(--sainex-primary)] border border-blue-200 px-3 py-2 rounded-xl">
               {totalParticipants} Active Member{totalParticipants === 1 ? '' : 's'}
             </span>
           )}
@@ -1097,7 +1097,7 @@ export default function ReferralLeaderboard({
                 ? `Copy your Rank #${currentEntry.rank} leaderboard status link`
                 : 'Copy leaderboard status link'
             }
-            className="inline-flex items-center space-x-1.5 bg-[#071B3A] hover:bg-slate-800 text-white font-bold px-3.5 py-2 rounded-xl text-xs transition shadow-sm hover:-translate-y-0.5 active:scale-95"
+            className="inline-flex items-center space-x-1.5 bg-[var(--sainex-ink)] hover:bg-slate-800 text-white font-bold px-3.5 py-2 rounded-xl text-xs transition shadow-sm hover:-translate-y-0.5 active:scale-95"
           >
             {copiedRankLink ? (
               <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -1112,7 +1112,7 @@ export default function ReferralLeaderboard({
               syncOpenGraphHeadTags('Share Preview');
               setShareOpen(prev => !prev);
             }}
-            className="inline-flex items-center space-x-1.5 bg-[#0757D5] hover:bg-blue-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs transition shadow-sm"
+            className="inline-flex items-center space-x-1.5 bg-[var(--sainex-primary)] hover:bg-blue-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs transition shadow-sm"
           >
             <Share2 className="w-3.5 h-3.5" />
             <span>Share</span>
@@ -1121,7 +1121,7 @@ export default function ReferralLeaderboard({
             type="button"
             onClick={fetchLeaderboard}
             disabled={loading}
-            className="inline-flex items-center space-x-1.5 bg-slate-100 hover:bg-blue-50 text-[#071B3A] hover:text-[#0757D5] font-bold px-3.5 py-2 rounded-xl text-xs transition border border-slate-200"
+            className="inline-flex items-center space-x-1.5 bg-slate-100 hover:bg-blue-50 text-[var(--sainex-ink)] hover:text-[var(--sainex-primary)] font-bold px-3.5 py-2 rounded-xl text-xs transition border border-slate-200"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
@@ -1130,7 +1130,7 @@ export default function ReferralLeaderboard({
           {shareOpen && (
             <div className="absolute right-0 top-12 z-20 w-80 sm:w-96 bg-white border border-blue-200 rounded-2xl shadow-2xl p-4 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-black uppercase tracking-wider text-[#071B3A]">
+                <span className="text-xs font-black uppercase tracking-wider text-[var(--sainex-ink)]">
                   Social Share &amp; Open Graph Card
                 </span>
                 <button
@@ -1183,7 +1183,7 @@ export default function ReferralLeaderboard({
                     setCopiedShare(true);
                     setTimeout(() => setCopiedShare(false), 2000);
                   }}
-                  className="bg-[#071B3A] hover:bg-slate-800 text-white font-bold px-3 py-2 rounded-xl text-xs flex items-center justify-center space-x-1.5 transition"
+                  className="bg-[var(--sainex-ink)] hover:bg-slate-800 text-white font-bold px-3 py-2 rounded-xl text-xs flex items-center justify-center space-x-1.5 transition"
                 >
                   {copiedShare ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                   <span>{copiedShare ? 'Copied!' : 'Copy Text'}</span>
@@ -1210,7 +1210,7 @@ export default function ReferralLeaderboard({
             <Trophy className="w-7 h-7" />
           </div>
           <div className="max-w-md mx-auto space-y-1.5">
-            <h3 className="text-lg font-black text-[#071B3A]">Be the First #1 Referrer on the Board!</h3>
+            <h3 className="text-lg font-black text-[var(--sainex-ink)]">Be the First #1 Referrer on the Board!</h3>
             <p className="text-xs sm:text-sm text-slate-600">
               Submit your LED TV subsidy application and invite friends with your unique referral link to earn +500 Bonus Points per friend and claim the top spot.
             </p>
@@ -1219,7 +1219,7 @@ export default function ReferralLeaderboard({
             <button
               type="button"
               onClick={onNavigateApply}
-              className="inline-flex items-center space-x-2 bg-[#0757D5] hover:bg-blue-700 text-white font-bold px-5 py-2.5 rounded-xl text-xs sm:text-sm shadow transition"
+              className="inline-flex items-center space-x-2 bg-[var(--sainex-primary)] hover:bg-blue-700 text-white font-bold px-5 py-2.5 rounded-xl text-xs sm:text-sm shadow transition"
             >
               <span>Apply &amp; Start Earning Points</span>
               <ArrowRight className="w-4 h-4" />
@@ -1235,10 +1235,10 @@ export default function ReferralLeaderboard({
                 const isYou = Boolean(currentReferralCode && entry.referralCode === currentReferralCode);
                 const podiumStyle =
                   entry.rank === 1
-                    ? 'from-amber-400 via-yellow-400 to-amber-500 text-[#071B3A] border-amber-300 shadow-lg'
+                    ? 'from-amber-400 via-yellow-400 to-amber-500 text-[var(--sainex-ink)] border-amber-300 shadow-lg'
                     : entry.rank === 2
-                    ? 'from-slate-100 via-slate-200 to-slate-300 text-[#071B3A] border-slate-300 shadow-md'
-                    : 'from-orange-100 via-amber-100 to-orange-200 text-[#071B3A] border-amber-200 shadow-sm';
+                    ? 'from-slate-100 via-slate-200 to-slate-300 text-[var(--sainex-ink)] border-slate-300 shadow-md'
+                    : 'from-orange-100 via-amber-100 to-orange-200 text-[var(--sainex-ink)] border-amber-200 shadow-sm';
                 const tierCls = TIER_BADGE_STYLES[entry.tier] || TIER_BADGE_STYLES.Bronze;
                 const podiumTrend = compute7DayPointsTrend(entry);
 
@@ -1246,7 +1246,7 @@ export default function ReferralLeaderboard({
                   <div
                     key={entry.referralCode + '-' + entry.rank}
                     className={`bg-gradient-to-br ${podiumStyle} p-5 rounded-2xl border relative flex flex-col justify-between space-y-3 ${
-                      isYou ? 'ring-2 ring-[#0757D5]' : ''
+                      isYou ? 'ring-2 ring-[var(--sainex-primary)]' : ''
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -1264,7 +1264,7 @@ export default function ReferralLeaderboard({
                       </div>
                       <div className="flex items-center gap-1.5">
                         {isYou && (
-                          <span className="bg-[#0757D5] text-white text-[10px] font-black px-2 py-0.5 rounded-full uppercase">
+                          <span className="bg-[var(--sainex-primary)] text-white text-[10px] font-black px-2 py-0.5 rounded-full uppercase">
                             You
                           </span>
                         )}
@@ -1324,13 +1324,13 @@ export default function ReferralLeaderboard({
             </div>
           ) : (
             <div className="bg-blue-50/60 border border-blue-200 rounded-2xl p-6 text-center space-y-2">
-              <p className="text-sm font-bold text-[#071B3A]">
+              <p className="text-sm font-bold text-[var(--sainex-ink)]">
                 No members found yet for district &quot;{registeredDistrict}&quot;.
               </p>
               <button
                 type="button"
                 onClick={() => setLeaderboardScope('global')}
-                className="text-xs font-black text-[#0757D5] hover:underline inline-flex items-center space-x-1"
+                className="text-xs font-black text-[var(--sainex-primary)] hover:underline inline-flex items-center space-x-1"
               >
                 <span>Switch to Global Leaderboard</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -1347,7 +1347,7 @@ export default function ReferralLeaderboard({
                   htmlFor="leaderboard-scope-select"
                   className="text-xs font-bold text-slate-600 flex items-center space-x-1 shrink-0"
                 >
-                  <Globe className="w-3.5 h-3.5 text-[#0757D5]" />
+                  <Globe className="w-3.5 h-3.5 text-[var(--sainex-primary)]" />
                   <span>Leaderboard Filter:</span>
                 </label>
                 <select
@@ -1355,7 +1355,7 @@ export default function ReferralLeaderboard({
                   value={leaderboardScope}
                   onChange={e => setLeaderboardScope(e.target.value as 'global' | 'district')}
                   aria-label="Filter leaderboard between Global and My District"
-                  className="bg-white border border-slate-300 focus:border-[#0757D5] focus:ring-2 focus:ring-[#0757D5]/15 rounded-xl px-3 py-2 text-xs font-bold text-[#071B3A] outline-none shadow-xs cursor-pointer"
+                  className="bg-white border border-slate-300 focus:border-[var(--sainex-primary)] focus:ring-2 focus:ring-[var(--sainex-primary)]/15 rounded-xl px-3 py-2 text-xs font-bold text-[var(--sainex-ink)] outline-none shadow-xs cursor-pointer"
                 >
                   <option value="global">🌍 Global Leaderboard (All Districts)</option>
                   <option value="district">📍 My District ({registeredDistrict})</option>
@@ -1371,7 +1371,7 @@ export default function ReferralLeaderboard({
                   onChange={e => setSearchQuery(e.target.value)}
                   placeholder="Search participant by name or ID (e.g., APP2026-... or SNX-...)"
                   aria-label="Search leaderboard participants by name or ID"
-                  className="w-full bg-white border border-slate-200 focus:border-[#0757D5] focus:ring-2 focus:ring-[#0757D5]/15 rounded-xl pl-10 pr-9 py-2 text-xs sm:text-sm text-[#071B3A] placeholder:text-slate-400 outline-none transition"
+                  className="w-full bg-white border border-slate-200 focus:border-[var(--sainex-primary)] focus:ring-2 focus:ring-[var(--sainex-primary)]/15 rounded-xl pl-10 pr-9 py-2 text-xs sm:text-sm text-[var(--sainex-ink)] placeholder:text-slate-400 outline-none transition"
                 />
                 {searchQuery && (
                   <button
@@ -1395,7 +1395,7 @@ export default function ReferralLeaderboard({
                     : 'Share leaderboard standings via native Share dialog'
                 }
                 aria-label="Share referral rank and points via native Share dialog"
-                className="group inline-flex items-center justify-center space-x-1.5 bg-[#0757D5] hover:bg-blue-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow-sm hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all duration-200 shrink-0"
+                className="group inline-flex items-center justify-center space-x-1.5 bg-[var(--sainex-primary)] hover:bg-blue-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow-sm hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all duration-200 shrink-0"
               >
                 {nativeShareStatus === 'shared' || nativeShareStatus === 'fallback' ? (
                   <Check className="w-4 h-4 text-emerald-300" />
@@ -1414,13 +1414,13 @@ export default function ReferralLeaderboard({
 
             <div className="flex items-center justify-between sm:justify-end gap-2 text-xs font-bold text-slate-600 shrink-0">
               {leaderboardScope === 'district' ? (
-                <span className="bg-blue-100 text-[#0757D5] px-2.5 py-1 rounded-lg">
+                <span className="bg-blue-100 text-[var(--sainex-primary)] px-2.5 py-1 rounded-lg">
                   📍 {registeredDistrict}: {filteredEntries.length} of {scopedEntries.length}
                 </span>
               ) : (
                 <span>
-                  Showing <span className="text-[#0757D5] font-black">{filteredEntries.length}</span> of{' '}
-                  <span className="text-[#071B3A] font-black">{entries.length}</span> participant
+                  Showing <span className="text-[var(--sainex-primary)] font-black">{filteredEntries.length}</span> of{' '}
+                  <span className="text-[var(--sainex-ink)] font-black">{entries.length}</span> participant
                   {entries.length === 1 ? '' : 's'}
                 </span>
               )}
@@ -1429,14 +1429,14 @@ export default function ReferralLeaderboard({
 
           {leaderboardScope === 'district' && (
             <div className="bg-blue-50/70 border border-blue-200 rounded-xl px-4 py-2.5 flex items-center justify-between text-xs">
-              <span className="font-bold text-[#071B3A]">
+              <span className="font-bold text-[var(--sainex-ink)]">
                 Showing registered participants from{' '}
-                <span className="text-[#0757D5] font-black">{registeredDistrict}</span> (District Standings)
+                <span className="text-[var(--sainex-primary)] font-black">{registeredDistrict}</span> (District Standings)
               </span>
               <button
                 type="button"
                 onClick={() => setLeaderboardScope('global')}
-                className="text-[#0757D5] font-black hover:underline"
+                className="text-[var(--sainex-primary)] font-black hover:underline"
               >
                 Switch to Global Leaderboard &rarr;
               </button>
@@ -1455,7 +1455,7 @@ export default function ReferralLeaderboard({
                   <th className="py-3 px-4">Referral Bonus</th>
                   <th className="py-3 px-4">
                     <span className="inline-flex items-center space-x-1">
-                      <Activity className="w-3.5 h-3.5 text-[#0757D5]" />
+                      <Activity className="w-3.5 h-3.5 text-[var(--sainex-primary)]" />
                       <span>7-Day Trend (D3)</span>
                     </span>
                   </th>
@@ -1476,7 +1476,7 @@ export default function ReferralLeaderboard({
                           <button
                             type="button"
                             onClick={() => setSearchQuery('')}
-                            className="inline-flex items-center space-x-1.5 bg-[#0757D5] hover:bg-blue-700 text-white font-bold px-4 py-2 rounded-xl text-xs transition"
+                            className="inline-flex items-center space-x-1.5 bg-[var(--sainex-primary)] hover:bg-blue-700 text-white font-bold px-4 py-2 rounded-xl text-xs transition"
                           >
                             <X className="w-3.5 h-3.5" />
                             <span>Clear Search</span>
@@ -1486,7 +1486,7 @@ export default function ReferralLeaderboard({
                           <button
                             type="button"
                             onClick={() => setLeaderboardScope('global')}
-                            className="inline-flex items-center space-x-1.5 bg-slate-100 hover:bg-slate-200 text-[#071B3A] font-bold px-4 py-2 rounded-xl text-xs transition"
+                            className="inline-flex items-center space-x-1.5 bg-slate-100 hover:bg-slate-200 text-[var(--sainex-ink)] font-bold px-4 py-2 rounded-xl text-xs transition"
                           >
                             <Globe className="w-3.5 h-3.5" />
                             <span>View Global Leaderboard</span>
@@ -1506,7 +1506,7 @@ export default function ReferralLeaderboard({
                         key={entry.referralCode + '-row-' + entry.rank}
                         className={isYou ? 'bg-blue-50/70 font-bold' : 'hover:bg-slate-50/70'}
                       >
-                        <td className="py-3 px-4 font-black text-[#071B3A]">
+                        <td className="py-3 px-4 font-black text-[var(--sainex-ink)]">
                           <span className="inline-flex items-center space-x-1">
                             <span>
                               {leaderboardScope === 'district' && entry.districtRank
@@ -1523,9 +1523,9 @@ export default function ReferralLeaderboard({
                         </td>
                         <td className="py-3 px-4">
                           <div className="flex items-center space-x-2">
-                            <span className="font-bold text-[#071B3A]">{entry.displayName}</span>
+                            <span className="font-bold text-[var(--sainex-ink)]">{entry.displayName}</span>
                             {isYou && (
-                              <span className="bg-[#0757D5] text-white text-[10px] font-black px-2 py-0.5 rounded-full">
+                              <span className="bg-[var(--sainex-primary)] text-white text-[10px] font-black px-2 py-0.5 rounded-full">
                                 YOU
                               </span>
                             )}
@@ -1536,7 +1536,7 @@ export default function ReferralLeaderboard({
                                 setRankHistoryModalOpen(true);
                               }}
                               title={`View 7-day rank history for ${entry.displayName}`}
-                              className="text-slate-400 hover:text-[#0757D5] p-0.5 rounded transition"
+                              className="text-slate-400 hover:text-[var(--sainex-primary)] p-0.5 rounded transition"
                             >
                               <History className="w-3.5 h-3.5" />
                             </button>
@@ -1558,7 +1558,7 @@ export default function ReferralLeaderboard({
                             <span>{entry.tier}</span>
                           </span>
                         </td>
-                        <td className="py-3 px-4 font-bold text-[#071B3A]">
+                        <td className="py-3 px-4 font-bold text-[var(--sainex-ink)]">
                           {entry.referralsCount} friend{entry.referralsCount === 1 ? '' : 's'}
                         </td>
                         <td className="py-3 px-4 font-bold text-emerald-700">
@@ -1586,7 +1586,7 @@ export default function ReferralLeaderboard({
                           </div>
                         </td>
 
-                        <td className="py-3 px-4 text-right font-black text-[#0757D5]">
+                        <td className="py-3 px-4 text-right font-black text-[var(--sainex-primary)]">
                           {entry.totalPoints.toLocaleString()} pts
                         </td>
                       </tr>
@@ -1602,15 +1602,15 @@ export default function ReferralLeaderboard({
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="space-y-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-black uppercase tracking-wider text-[#0757D5]">
+                  <span className="text-xs font-black uppercase tracking-wider text-[var(--sainex-primary)]">
                     Share Live Leaderboard Standings
                   </span>
                   <button
                     type="button"
                     onClick={() => setShowPreviewPanel(prev => !prev)}
-                    className="inline-flex items-center space-x-1 text-[11px] font-bold bg-white text-[#071B3A] border border-blue-200 hover:bg-blue-100/60 px-2.5 py-0.5 rounded-full transition"
+                    className="inline-flex items-center space-x-1 text-[11px] font-bold bg-white text-[var(--sainex-ink)] border border-blue-200 hover:bg-blue-100/60 px-2.5 py-0.5 rounded-full transition"
                   >
-                    <Eye className="w-3 h-3 text-[#0757D5]" />
+                    <Eye className="w-3 h-3 text-[var(--sainex-primary)]" />
                     <span>{showPreviewPanel ? 'Hide Social Preview' : 'Show Social Preview'}</span>
                   </button>
                 </div>
@@ -1658,7 +1658,7 @@ export default function ReferralLeaderboard({
                       ? `Copy your Rank #${currentEntry.rank} leaderboard status link`
                       : 'Copy leaderboard status link'
                   }
-                  className="inline-flex items-center space-x-1.5 bg-amber-400 hover:bg-amber-300 text-[#071B3A] font-black px-4 py-2.5 rounded-xl text-xs shadow-sm transition hover:-translate-y-0.5 active:scale-95"
+                  className="inline-flex items-center space-x-1.5 bg-amber-400 hover:bg-amber-300 text-[var(--sainex-ink)] font-black px-4 py-2.5 rounded-xl text-xs shadow-sm transition hover:-translate-y-0.5 active:scale-95"
                 >
                   {copiedRankLink ? <Check className="w-4 h-4 text-emerald-700" /> : <Link2 className="w-4 h-4" />}
                   <span>{copiedRankLink ? 'Rank Link Copied!' : 'Copy My Rank'}</span>
@@ -1671,7 +1671,7 @@ export default function ReferralLeaderboard({
                     setCopiedShare(true);
                     setTimeout(() => setCopiedShare(false), 2000);
                   }}
-                  className="inline-flex items-center space-x-1.5 bg-[#071B3A] hover:bg-slate-800 text-white font-bold px-4 py-2.5 rounded-xl text-xs shadow-sm transition"
+                  className="inline-flex items-center space-x-1.5 bg-[var(--sainex-ink)] hover:bg-slate-800 text-white font-bold px-4 py-2.5 rounded-xl text-xs shadow-sm transition"
                 >
                   {copiedShare ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
                   <span>{copiedShare ? 'Copied!' : 'Copy'}</span>
@@ -1695,7 +1695,7 @@ export default function ReferralLeaderboard({
               </span>
               {registeredDistrict &&
                 districtOffers?.district.toLowerCase() === registeredDistrict.toLowerCase() && (
-                  <span className="bg-blue-100 text-[#0757D5] text-[11px] font-black px-2.5 py-0.5 rounded-full">
+                  <span className="bg-blue-100 text-[var(--sainex-primary)] text-[11px] font-black px-2.5 py-0.5 rounded-full">
                     Your Registered District
                   </span>
                 )}
@@ -1706,7 +1706,7 @@ export default function ReferralLeaderboard({
                 </span>
               ) : null}
             </div>
-            <h3 className="text-lg sm:text-xl font-black text-[#071B3A]">
+            <h3 className="text-lg sm:text-xl font-black text-[var(--sainex-ink)]">
               Active TV Discounts for {districtOffers?.district || activeOfferDistrict}
               {districtOffers?.state ? `, ${districtOffers.state}` : ''}
             </h3>
@@ -1717,7 +1717,7 @@ export default function ReferralLeaderboard({
                   <span>{districtOffers.deliveryEta}</span>
                 </span>
                 <span>•</span>
-                <span className="font-semibold text-[#071B3A]">{districtOffers.hubLocalPerk}</span>
+                <span className="font-semibold text-[var(--sainex-ink)]">{districtOffers.hubLocalPerk}</span>
               </p>
             )}
           </div>
@@ -1730,7 +1730,7 @@ export default function ReferralLeaderboard({
               id="district-offer-select"
               value={districtOffers?.district || activeOfferDistrict}
               onChange={e => setSelectedDistrict(e.target.value)}
-              className="bg-slate-50 border border-slate-200 focus:border-[#0757D5] rounded-xl px-3 py-2 text-xs font-bold text-[#071B3A] outline-none"
+              className="bg-slate-50 border border-slate-200 focus:border-[var(--sainex-primary)] rounded-xl px-3 py-2 text-xs font-bold text-[var(--sainex-ink)] outline-none"
             >
               {registeredDistrict &&
                 !(districtOffers?.availableDistricts || []).some(
@@ -1767,21 +1767,21 @@ export default function ReferralLeaderboard({
                   />
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="bg-[#071B3A] text-white text-[10px] font-black px-2 py-0.5 rounded-full">
+                      <span className="bg-[var(--sainex-ink)] text-white text-[10px] font-black px-2 py-0.5 rounded-full">
                         {item.size}
                       </span>
                       <span className="bg-emerald-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full">
                         {item.discount}
                       </span>
-                      <span className="bg-amber-300 text-[#071B3A] text-[10px] font-black px-2 py-0.5 rounded-full">
+                      <span className="bg-amber-300 text-[var(--sainex-ink)] text-[10px] font-black px-2 py-0.5 rounded-full">
                         {item.subsidyPercent}% Subsidy
                       </span>
                     </div>
-                    <h4 className="font-black text-sm text-[#071B3A] leading-snug line-clamp-2">
+                    <h4 className="font-black text-sm text-[var(--sainex-ink)] leading-snug line-clamp-2">
                       {item.name}
                     </h4>
                     <div className="flex items-baseline gap-2">
-                      <span className="text-base font-black text-[#0757D5]">
+                      <span className="text-base font-black text-[var(--sainex-primary)]">
                         ₹{item.price.toLocaleString('en-IN')}
                       </span>
                       <span className="text-xs text-slate-400 line-through">
@@ -1796,7 +1796,7 @@ export default function ReferralLeaderboard({
 
                 <div className="bg-white border border-blue-100 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-[11px]">
                   <span className="inline-flex items-center space-x-1.5 font-bold text-slate-700 truncate">
-                    <Tag className="w-3.5 h-3.5 text-[#0757D5] shrink-0" />
+                    <Tag className="w-3.5 h-3.5 text-[var(--sainex-primary)] shrink-0" />
                     <span className="truncate">{item.localOffer}</span>
                   </span>
                   <span className="text-[10px] font-black text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full shrink-0">
@@ -1821,7 +1821,7 @@ export default function ReferralLeaderboard({
                         onNavigateApply();
                       }
                     }}
-                    className="inline-flex items-center space-x-1.5 bg-[#0757D5] hover:bg-blue-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow-xs transition shrink-0"
+                    className="inline-flex items-center space-x-1.5 bg-[var(--sainex-primary)] hover:bg-blue-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow-xs transition shrink-0"
                   >
                     <span>Claim {districtOffers.district} Offer</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -1844,7 +1844,7 @@ export default function ReferralLeaderboard({
                   <TrendingUp className="w-3.5 h-3.5 text-indigo-600" />
                   <span>7-Day Rank Trend</span>
                 </span>
-                <h3 className="text-xl font-black text-[#071B3A]">
+                <h3 className="text-xl font-black text-[var(--sainex-ink)]">
                   Referral Rank Progression
                 </h3>
                 <p className="text-xs text-slate-600">
@@ -1864,14 +1864,14 @@ export default function ReferralLeaderboard({
             {/* Target participant switch */}
             <div className="flex items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-2xl p-3">
               <div className="flex items-center space-x-2 min-w-0">
-                <span className="w-8 h-8 rounded-xl bg-[#0757D5] text-white font-black text-xs flex items-center justify-center shrink-0">
+                <span className="w-8 h-8 rounded-xl bg-[var(--sainex-primary)] text-white font-black text-xs flex items-center justify-center shrink-0">
                   #{activeHistoryEntry?.rank}
                 </span>
                 <div className="min-w-0">
-                  <span className="font-bold text-xs text-[#071B3A] block truncate">
+                  <span className="font-bold text-xs text-[var(--sainex-ink)] block truncate">
                     {activeHistoryEntry?.displayName}
                     {currentEntry && activeHistoryEntry?.referralCode === currentEntry.referralCode && (
-                      <span className="ml-1 text-[10px] text-[#0757D5] font-black">(You)</span>
+                      <span className="ml-1 text-[10px] text-[var(--sainex-primary)] font-black">(You)</span>
                     )}
                   </span>
                   <span className="text-[10px] text-slate-500 block truncate">
@@ -1886,7 +1886,7 @@ export default function ReferralLeaderboard({
                     value={activeHistoryEntry?.referralCode || ''}
                     onChange={e => setHistoryTargetCode(e.target.value)}
                     aria-label="Select participant to view rank history"
-                    className="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-[#071B3A] outline-none"
+                    className="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-[var(--sainex-ink)] outline-none"
                   >
                     {entries.map(e => (
                       <option key={e.referralCode} value={e.referralCode}>
@@ -1903,7 +1903,7 @@ export default function ReferralLeaderboard({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <div className="bg-blue-50/80 border border-blue-100 rounded-2xl p-3 text-center">
                   <span className="text-[10px] font-bold uppercase text-slate-500 block">Current Rank</span>
-                  <span className="text-lg font-black text-[#0757D5]">#{rankHistoryData.currentRank}</span>
+                  <span className="text-lg font-black text-[var(--sainex-primary)]">#{rankHistoryData.currentRank}</span>
                 </div>
                 <div className="bg-emerald-50/80 border border-emerald-100 rounded-2xl p-3 text-center">
                   <span className="text-[10px] font-bold uppercase text-slate-500 block">7-Day Climb</span>
@@ -1933,7 +1933,7 @@ export default function ReferralLeaderboard({
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs font-bold text-slate-600">
                   <span className="flex items-center space-x-1.5">
-                    <Activity className="w-3.5 h-3.5 text-[#0757D5]" />
+                    <Activity className="w-3.5 h-3.5 text-[var(--sainex-primary)]" />
                     <span>D3.js 7-Day Inverted Rank Progression</span>
                   </span>
                   <span className="text-[10px] text-slate-400">Higher position = Better standing</span>
@@ -1945,7 +1945,7 @@ export default function ReferralLeaderboard({
             {/* Day-by-Day Progression List */}
             {rankHistoryData && (
               <div className="space-y-2">
-                <span className="text-xs font-black uppercase tracking-wider text-[#071B3A] block">
+                <span className="text-xs font-black uppercase tracking-wider text-[var(--sainex-ink)] block">
                   Daily Movement Log
                 </span>
                 <div className="max-h-48 overflow-y-auto rounded-2xl border border-slate-200 divide-y divide-slate-100 text-xs">
@@ -1960,17 +1960,17 @@ export default function ReferralLeaderboard({
                         }`}
                       >
                         <div className="flex items-center space-x-2.5 min-w-0">
-                          <span className="w-7 h-7 rounded-lg bg-[#071B3A] text-white font-black text-xs flex items-center justify-center shrink-0">
+                          <span className="w-7 h-7 rounded-lg bg-[var(--sainex-ink)] text-white font-black text-xs flex items-center justify-center shrink-0">
                             #{item.rank}
                           </span>
                           <div className="min-w-0">
-                            <span className="font-bold text-[#071B3A] block truncate">{item.dayLabel}</span>
+                            <span className="font-bold text-[var(--sainex-ink)] block truncate">{item.dayLabel}</span>
                             <span className="text-[10px] text-slate-500 block truncate">{item.event}</span>
                           </div>
                         </div>
 
                         <div className="text-right shrink-0">
-                          <span className="font-black text-[#0757D5] block">
+                          <span className="font-black text-[var(--sainex-primary)] block">
                             {item.points.toLocaleString()} pts
                           </span>
                           {item.deltaRank > 0 ? (
@@ -1996,7 +1996,7 @@ export default function ReferralLeaderboard({
               <button
                 type="button"
                 onClick={handleCopyMyRank}
-                className="inline-flex items-center space-x-1.5 bg-[#071B3A] hover:bg-slate-800 text-white font-bold px-4 py-2.5 rounded-xl text-xs transition"
+                className="inline-flex items-center space-x-1.5 bg-[var(--sainex-ink)] hover:bg-slate-800 text-white font-bold px-4 py-2.5 rounded-xl text-xs transition"
               >
                 {copiedRankLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Link2 className="w-3.5 h-3.5" />}
                 <span>{copiedRankLink ? 'Rank Link Copied!' : 'Copy Rank Status'}</span>
@@ -2015,7 +2015,7 @@ export default function ReferralLeaderboard({
                 <button
                   type="button"
                   onClick={() => setRankHistoryModalOpen(false)}
-                  className="bg-slate-100 hover:bg-slate-200 text-[#071B3A] font-bold px-4 py-2.5 rounded-xl text-xs transition"
+                  className="bg-slate-100 hover:bg-slate-200 text-[var(--sainex-ink)] font-bold px-4 py-2.5 rounded-xl text-xs transition"
                 >
                   Close
                 </button>
