@@ -1,0 +1,319 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -----------------------------------------------------------------------
+    // Global Security & Identity Primitives
+    // -----------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isEmailVerified() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isEmailVerified() && (
+        request.auth.token.email == 'lakshyagamer6067@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // -----------------------------------------------------------------------
+    // Entity Validation Blueprints (Synchronized with firebase-blueprint.json)
+    // -----------------------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'district', 'state', 'tier',
+          'totalPoints', 'referralsCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'district', 'state', 'tier',
+          'totalPoints', 'referralsCount', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.district is string && data.district.size() >= 1 && data.district.size() <= 60
+        && data.state is string && data.state.size() >= 1 && data.state.size() <= 60
+        && data.tier in ['Bronze', 'Silver', 'Gold', 'Platinum']
+        && data.totalPoints is int && data.totalPoints >= 0 && data.totalPoints <= 1000000
+        && data.referralsCount is int && data.referralsCount >= 0 && data.referralsCount <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'mobile', 'address', 'pincode', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'mobile', 'address', 'pincode', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 150
+        && data.mobile is string && data.mobile.size() <= 20
+        && data.address is string && data.address.size() <= 300
+        && data.pincode is string && data.pincode.size() <= 12
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidApplication(data) {
+      return data.keys().hasAll([
+          'applicationId', 'ownerId', 'fullName', 'mobile', 'email', 'address',
+          'state', 'district', 'pincode', 'tvModel', 'selectedItem',
+          'subsidyPercent', 'subsidyMonths', 'monthlySubsidyAmount', 'totalSubsidyAmount',
+          'exchangeIncluded', 'referralCode', 'referredBy', 'documentNames',
+          'status', 'adminRemarks', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'applicationId', 'ownerId', 'fullName', 'mobile', 'email', 'address',
+          'state', 'district', 'pincode', 'tvModel', 'selectedItem',
+          'subsidyPercent', 'subsidyMonths', 'monthlySubsidyAmount', 'totalSubsidyAmount',
+          'exchangeIncluded', 'referralCode', 'referredBy', 'documentNames',
+          'status', 'adminRemarks', 'createdAt', 'updatedAt'
+        ])
+        && data.applicationId is string && data.applicationId.size() >= 3 && data.applicationId.size() <= 64 && data.applicationId.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidId(data.ownerId)
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100
+        && data.mobile is string && data.mobile.size() >= 6 && data.mobile.size() <= 20
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 150
+        && data.address is string && data.address.size() >= 2 && data.address.size() <= 300
+        && data.state is string && data.state.size() >= 2 && data.state.size() <= 60
+        && data.district is string && data.district.size() >= 2 && data.district.size() <= 60
+        && data.pincode is string && data.pincode.size() >= 4 && data.pincode.size() <= 12
+        && data.tvModel is string && data.tvModel.size() >= 1 && data.tvModel.size() <= 150
+        && data.selectedItem is string && data.selectedItem.size() <= 180
+        && data.subsidyPercent is number && data.subsidyPercent >= 50 && data.subsidyPercent <= 80
+        && data.subsidyMonths is int && data.subsidyMonths >= 8 && data.subsidyMonths <= 12
+        && data.monthlySubsidyAmount is number && data.monthlySubsidyAmount >= 0 && data.monthlySubsidyAmount <= 1000000
+        && data.totalSubsidyAmount is number && data.totalSubsidyAmount >= 0 && data.totalSubsidyAmount <= 5000000
+        && data.exchangeIncluded is string && data.exchangeIncluded.size() <= 80
+        && data.referralCode is string && data.referralCode.size() <= 40
+        && data.referredBy is string && data.referredBy.size() <= 40
+        && data.documentNames is list && data.documentNames.size() <= 5
+        && (data.documentNames.size() == 0 || (data.documentNames[0] is string && data.documentNames[0].size() <= 160))
+        && data.status in ['Submitted', 'Under Review', 'Verified', 'Approved', 'Rejected']
+        && data.adminRemarks is string && data.adminRemarks.size() <= 400
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEnquiry(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'email', 'mobile', 'enquiryType',
+          'message', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'email', 'mobile', 'enquiryType',
+          'message', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 150
+        && data.mobile is string && data.mobile.size() <= 20
+        && data.enquiryType in ['Contact', 'Feedback']
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 1500
+        && data.status in ['Unread', 'Read', 'Resolved']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRole(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'role', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 150
+        && data.role == 'admin'
+        && data.createdAt is timestamp;
+    }
+
+    // -----------------------------------------------------------------------
+    // Startup Connection Check Document (No open reads)
+    // -----------------------------------------------------------------------
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // -----------------------------------------------------------------------
+    // Users & Isolated Private PII Subcollection
+    // -----------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isEmailVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && (isOwner(userId) || isAdmin())
+        && incoming().uid == userId
+        && incoming().tier == 'Bronze'
+        && incoming().totalPoints == 0
+        && incoming().referralsCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isEmailVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'district', 'state', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && docId == 'info'
+          && (isOwner(userId) || isAdmin())
+          && get(/databases/$(database)/documents/users/$(userId)).data.uid == userId;
+
+        allow create: if isEmailVerified()
+          && isValidId(userId) && docId == 'info'
+          && isValidUserPrivateInfo(incoming())
+          && (isOwner(userId) || isAdmin())
+          && incoming().uid == userId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && getAfter(/databases/$(database)/documents/users/$(userId)).data.uid == userId;
+
+        allow update: if isEmailVerified()
+          && isValidId(userId) && docId == 'info'
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && get(/databases/$(database)/documents/users/$(userId)).data.uid == userId
+          && (
+            isAdmin() ||
+            (
+              isOwner(userId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'mobile', 'address', 'pincode', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isAdmin() && isValidId(userId) && docId == 'info';
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // Subsidy Applications (Owner-scoped + Admin verification)
+    // -----------------------------------------------------------------------
+    match /applications/{applicationId} {
+      allow get: if isValidId(applicationId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isEmailVerified() && (existing().ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isEmailVerified()
+        && isValidId(applicationId)
+        && isValidApplication(incoming())
+        && incoming().applicationId == applicationId
+        && (incoming().ownerId == request.auth.uid || isAdmin())
+        && (incoming().status == 'Submitted' || isAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isEmailVerified()
+        && isValidId(applicationId)
+        && isValidApplication(incoming())
+        && incoming().applicationId == existing().applicationId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(existing().ownerId)
+            && !(existing().status in ['Approved', 'Rejected'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['documentNames', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(applicationId);
+    }
+
+    // -----------------------------------------------------------------------
+    // Support Enquiries & Feedback (Owner-scoped + Admin review)
+    // -----------------------------------------------------------------------
+    match /enquiries/{enquiryId} {
+      allow get: if isValidId(enquiryId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isEmailVerified() && (existing().ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isEmailVerified()
+        && isValidId(enquiryId)
+        && isValidEnquiry(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'Unread'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isEmailVerified()
+        && isValidId(enquiryId)
+        && isValidEnquiry(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(existing().ownerId)
+            && existing().status != 'Resolved'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['message', 'mobile', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(enquiryId);
+    }
+
+    // -----------------------------------------------------------------------
+    // Admin Role Registry
+    // -----------------------------------------------------------------------
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(adminId)
+        && isValidAdminRole(incoming())
+        && incoming().uid == adminId
+        && incoming().createdAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(adminId)
+        && isValidAdminRole(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role']);
+
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+  }
+}

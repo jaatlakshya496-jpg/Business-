@@ -6,25 +6,6 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import nodemailer from 'nodemailer';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
-import {
-  hydrateFromSupabase,
-  upsertSupabaseApplication,
-  deleteSupabaseApplication,
-  upsertSupabaseProduct,
-  deleteSupabaseProduct,
-  upsertSupabaseOffer,
-  deleteSupabaseOffer,
-  upsertSupabaseMessage,
-  insertSupabaseEmailLog,
-  saveSupabaseSetting,
-  uploadDocumentToSupabaseStorage,
-  createSignedDocumentUrl,
-  getInMemoryDocument,
-  supabaseSignUp,
-  supabaseSignIn,
-  supabaseGetUser,
-  isSupabaseConfigured,
-} from './src/db/supabase.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -36,15 +17,35 @@ app.use(express.json({ limit: '25mb' }));
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
-// In-memory admin credentials (one-time claim if process.env.ADMIN_PASSCODE is unset)
+// Server-side admin passcode and optional updated hash credentials
+// The admin passcode comes ONLY from the server environment (ADMIN_PASSCODE).
+// Never commit a real passcode: this repository is public.
+const DEFAULT_ADMIN_PASSCODE = process.env.ADMIN_PASSCODE || crypto.randomBytes(24).toString('hex');
+if (!process.env.ADMIN_PASSCODE) {
+  console.warn('[security] ADMIN_PASSCODE is not set: admin login stays locked until it is set in the server environment.');
+}
+
+// Brute-force slow-down: the more recent failed admin logins, the longer each attempt waits (max 5s).
+const adminLoginFailures: number[] = [];
+function recentAdminLoginFailures(): number {
+  const cutoff = Date.now() - 10 * 60 * 1000;
+  while (adminLoginFailures.length && adminLoginFailures[0] < cutoff) adminLoginFailures.shift();
+  return adminLoginFailures.length;
+}
+function noteAdminLoginFailure(): void {
+  adminLoginFailures.push(Date.now());
+  if (adminLoginFailures.length > 1000) adminLoginFailures.shift();
+}
 const adminCredentials: {
   email: string | null;
   salt: string | null;
   hash: string | null;
+  passcodeVersion?: number;
 } = {
-  email: null,
+  email: 'admin@sainex.in',
   salt: null,
   hash: null,
+  passcodeVersion: 1,
 };
 
 function hashPassword(password: string, salt?: string) {
@@ -120,16 +121,127 @@ function verifyCustomerToken(token: string): { id: string; email: string; fullNa
   }
 }
 
+const ALLOWED_DOC_MIME_TYPES = new Set([
+  'application/pdf',
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+]);
+
+const inMemoryDocumentStore = new Map<
+  string,
+  { buffer: Buffer; mimeType: string; filename: string }
+>();
+
+function getStoredDocument(appId: string, storagePath: string) {
+  const safeAppId = String(appId || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  const cleanPath = String(storagePath || '').trim();
+  if (!safeAppId || !cleanPath || !cleanPath.startsWith(`local/${safeAppId}/`)) {
+    return null;
+  }
+  return inMemoryDocumentStore.get(cleanPath) || null;
+}
+
+function storeUploadedDocument(
+  appId: string,
+  docItem: {
+    name?: string;
+    type?: string;
+    size?: string;
+    mimeType?: string;
+    contentBase64?: string;
+  }
+): { name: string; type: string; size: string; storagePath?: string } {
+  const cleanName = String(docItem?.name || 'Document').slice(0, 120);
+  const cleanType = String(docItem?.type || 'Supporting Document').slice(0, 60);
+  const cleanSize = String(docItem?.size || 'Unknown').slice(0, 30);
+  const baseDoc = { name: cleanName, type: cleanType, size: cleanSize };
+
+  const rawBase64 = typeof docItem?.contentBase64 === 'string' ? docItem.contentBase64.trim() : '';
+  if (!rawBase64) return baseDoc;
+
+  let mimeType = String(docItem?.mimeType || 'application/octet-stream').toLowerCase().trim();
+  let base64Payload = rawBase64;
+  const dataUrlMatch = rawBase64.match(/^data:([^;]+);base64,(.+)$/i);
+  if (dataUrlMatch) {
+    mimeType = dataUrlMatch[1].toLowerCase().trim();
+    base64Payload = dataUrlMatch[2];
+  }
+
+  if (!ALLOWED_DOC_MIME_TYPES.has(mimeType)) return baseDoc;
+
+  const buffer = Buffer.from(base64Payload, 'base64');
+  if (!buffer.length || buffer.length > 5 * 1024 * 1024) return baseDoc;
+
+  const safeAppId = String(appId || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!safeAppId) return baseDoc;
+
+  const safeFilename = cleanName.replace(/[^a-zA-Z0-9._-]/g, '_') || 'document';
+  const storagePath = `local/${safeAppId}/${Date.now()}-${safeFilename}`;
+  inMemoryDocumentStore.set(storagePath, { buffer, mimeType, filename: safeFilename });
+  return { ...baseDoc, storagePath };
+}
+
+function resolveDocumentDownloadUrl(appId: string, storagePath: string): string | null {
+  const safeAppId = String(appId || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  const cleanPath = String(storagePath || '').trim();
+  if (!safeAppId || !cleanPath || cleanPath.includes('..')) return null;
+  if (cleanPath.startsWith(`local/${safeAppId}/`) && inMemoryDocumentStore.has(cleanPath)) {
+    return `/api/admin/applications/${encodeURIComponent(safeAppId)}/document-raw?path=${encodeURIComponent(cleanPath)}`;
+  }
+  return null;
+}
+
+function getFirebaseApiKey(): string {
+  try {
+    const cfgPath = path.join(__dirname, 'firebase-applet-config.json');
+    if (fs.existsSync(cfgPath)) {
+      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+      return String(parsed?.apiKey || '').trim();
+    }
+  } catch {
+    // ignore missing config
+  }
+  return '';
+}
+
+async function verifyFirebaseIdToken(
+  idToken: string
+): Promise<{ id: string; email: string; fullName: string } | null> {
+  const apiKey = getFirebaseApiKey();
+  if (!apiKey || !idToken) return null;
+  try {
+    const res = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      }
+    );
+    if (!res.ok) return null;
+    const data: any = await res.json();
+    const user = Array.isArray(data?.users) ? data.users[0] : null;
+    if (!user || !user.localId || !user.email) return null;
+    return {
+      id: String(user.localId),
+      email: String(user.email),
+      fullName: String(user.displayName || String(user.email).split('@')[0] || ''),
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function resolveCustomerFromRequest(req: express.Request): Promise<{ id: string; email: string; fullName: string } | null> {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
   const token = authHeader.slice(7).trim();
   if (!token) return null;
-  if (isSupabaseConfigured()) {
-    const sbUser = await supabaseGetUser(token);
-    if (sbUser) return sbUser;
-  }
-  return verifyCustomerToken(token);
+  const localUser = verifyCustomerToken(token);
+  if (localUser) return localUser;
+  return verifyFirebaseIdToken(token);
 }
 
 function requireAdmin(req: express.Request, res: express.Response, next: express.NextFunction) {
@@ -234,7 +346,8 @@ const HARYANA_HUBS: Array<{
   { district: 'Bhiwani', eta: '48-Hour District Hub Delivery', localOffer: 'Free Doorstep Document Pickup & Setup' },
   { district: 'Yamunanagar', eta: '24-48 Hour Regional Dispatch', localOffer: 'Free Surge Guard + Priority Installation' },
   { district: 'Rewari', eta: '24-Hour Hub Dispatch', localOffer: 'Extra ₹1,000 Exchange + Free Wall-Mount' },
-  { district: 'Jhajjar', eta: '24-Hour Hub Dispatch', localOffer: 'Priority Subsidy Approval + Free Setup' }
+  { district: 'Jhajjar', eta: '24-Hour Hub Dispatch', localOffer: 'Priority Subsidy Approval + Free Setup' },
+  { district: 'Kaithal', eta: '24-48 Hour Regional Dispatch', localOffer: 'Extra ₹1,200 Exchange Bonus + Free Wall-Mount' }
 ];
 
 function generate108Products() {
@@ -394,11 +507,7 @@ let siteConfig = {
     apply: true,
     track: true,
     contact: true
-  },
-  primaryColor: '#0757D5',
-  accentColor: '#00A6E8',
-  inkColor: '#071B3A',
-  bgColor: '#F4F8FF'
+  }
 };
 
 interface EmailNotificationConfig {
@@ -408,6 +517,7 @@ interface EmailNotificationConfig {
   notifyOnNewApplication: boolean;
   notifyHighSubsidy: boolean;
   notifyOnStatusUpdate: boolean;
+  notifyOnContactForm: boolean;
   senderName: string;
   senderEmail: string;
   smtpHost: string;
@@ -415,26 +525,23 @@ interface EmailNotificationConfig {
   smtpUser: string;
   smtpPassword: string;
   smtpSecure: boolean;
-  resendApiKey: string;
-  resendFromEmail: string;
 }
 
 let emailConfig: EmailNotificationConfig = {
   enabled: true,
-  ownerEmail: process.env.OWNER_ALERT_EMAIL || 'jaatlakshya496@gmail.com',
+  ownerEmail: process.env.OWNER_ALERT_EMAIL || 'lakshyagamer6067@gmail.com',
   secondaryEmail: '',
   notifyOnNewApplication: true,
   notifyHighSubsidy: true,
   notifyOnStatusUpdate: true,
+  notifyOnContactForm: true,
   senderName: 'Sainex LED TV Manufacturing Alerts',
   senderEmail: 'alerts@sainexledtv.in',
   smtpHost: process.env.SMTP_HOST || '',
   smtpPort: Number(process.env.SMTP_PORT) || 587,
   smtpUser: process.env.SMTP_USER || '',
   smtpPassword: process.env.SMTP_PASSWORD || '',
-  smtpSecure: false,
-  resendApiKey: process.env.RESEND_API_KEY || '',
-  resendFromEmail: process.env.RESEND_FROM_EMAIL || ''
+  smtpSecure: process.env.SMTP_SECURE === 'true'
 };
 
 interface EmailNotificationLog {
@@ -445,11 +552,12 @@ interface EmailNotificationLog {
   subject: string;
   previewText: string;
   htmlBody: string;
-  status: 'Delivered' | 'Queued' | 'Failed';
+  status: 'Delivered' | 'Queued' | 'Failed' | 'Saved (SMTP Needed)';
   applicationId?: string;
   applicantName?: string;
   sentAt: string;
-  deliveryType: 'Resend' | 'SMTP' | 'Internal Service';
+  deliveryType: 'SMTP' | 'Resend' | 'Admin Inbox Only' | 'Internal Service';
+  errorMessage?: string;
   details?: Record<string, any>;
 }
 
@@ -468,39 +576,143 @@ const db: {
   emailLogs: []
 };
 
-async function sendViaResend(opts: { to: string; subject: string; html: string; text: string }): Promise<{ ok: boolean; error?: string }> {
-  // Prefer the key saved from the Admin Portal, then fall back to server env secrets.
-  const resendApiKey = (emailConfig.resendApiKey || process.env.RESEND_API_KEY || '').trim();
-  if (!resendApiKey) {
-    return { ok: false, error: 'Resend API key is not configured. Add it in Admin Portal → Email Alerts or set RESEND_API_KEY.' };
+const SMTP_MASK = '********';
+
+function getEffectiveEmailTransport() {
+  const smtpUser = (emailConfig.smtpUser || process.env.SMTP_USER || '').trim();
+  const smtpPassword = (emailConfig.smtpPassword || process.env.SMTP_PASSWORD || '').trim();
+  let smtpHost = (emailConfig.smtpHost || process.env.SMTP_HOST || '').trim();
+  let smtpPort = Number(emailConfig.smtpPort || process.env.SMTP_PORT) || 587;
+  let smtpSecure = Boolean(emailConfig.smtpSecure || process.env.SMTP_SECURE === 'true');
+
+  if (!smtpHost && smtpUser.toLowerCase().endsWith('@gmail.com') && smtpPassword) {
+    smtpHost = 'smtp.gmail.com';
+    smtpPort = 465;
+    smtpSecure = true;
   }
-  const fromAddress =
-    (emailConfig.resendFromEmail || '').trim() ||
-    (process.env.RESEND_FROM_EMAIL || '').trim() ||
-    `${emailConfig.senderName} <${emailConfig.senderEmail}>`;
-  try {
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${resendApiKey}`
-      },
-      body: JSON.stringify({
-        from: fromAddress,
-        to: [opts.to],
-        subject: opts.subject,
-        html: opts.html,
-        text: opts.text
-      })
-    });
-    const data: any = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      return { ok: false, error: String(data?.message || `Resend API responded with status ${res.status}`) };
+
+  const resendApiKey = (process.env.RESEND_API_KEY || '').trim();
+  return {
+    smtpHost,
+    smtpPort,
+    smtpSecure,
+    smtpUser,
+    smtpPassword,
+    resendApiKey,
+    externalConfigured: Boolean((smtpHost && smtpUser && smtpPassword) || resendApiKey)
+  };
+}
+
+function getSanitizedEmailConfigForAdmin() {
+  const transport = getEffectiveEmailTransport();
+  const hasPassword = Boolean(emailConfig.smtpPassword || process.env.SMTP_PASSWORD);
+  return {
+    ...emailConfig,
+    smtpHost: emailConfig.smtpHost || process.env.SMTP_HOST || '',
+    smtpUser: emailConfig.smtpUser || process.env.SMTP_USER || '',
+    smtpPassword: hasPassword ? SMTP_MASK : '',
+    hasSmtpPassword: hasPassword,
+    externalConfigured: transport.externalConfigured,
+    activeTransport: (transport.smtpHost && transport.smtpUser && transport.smtpPassword)
+      ? 'SMTP'
+      : transport.resendApiKey
+      ? 'Resend'
+      : 'None'
+  };
+}
+
+async function deliverOutboundEmail(params: {
+  to: string;
+  cc?: string;
+  replyTo?: string;
+  subject: string;
+  html: string;
+  text: string;
+}): Promise<{
+  deliveryType: EmailNotificationLog['deliveryType'];
+  status: EmailNotificationLog['status'];
+  errorMessage?: string;
+}> {
+  const transport = getEffectiveEmailTransport();
+  const cleanSenderName = String(emailConfig.senderName || 'Sainex LED TV Alerts').replace(/[\r\n"]+/g, ' ').trim();
+
+  if (transport.smtpHost && transport.smtpUser && transport.smtpPassword) {
+    try {
+      const effectivePass = transport.smtpHost.toLowerCase().includes('gmail')
+        ? transport.smtpPassword.replace(/\s+/g, '')
+        : transport.smtpPassword;
+      const transporter = nodemailer.createTransport({
+        host: transport.smtpHost,
+        port: transport.smtpPort,
+        secure: transport.smtpSecure,
+        auth: {
+          user: transport.smtpUser,
+          pass: effectivePass
+        },
+        connectionTimeout: 6000,
+        greetingTimeout: 6000,
+        socketTimeout: 8000
+      });
+      const fromAddress = transport.smtpUser.includes('@') ? transport.smtpUser : emailConfig.senderEmail;
+      await transporter.sendMail({
+        from: `"${cleanSenderName}" <${fromAddress}>`,
+        to: params.to,
+        cc: params.cc || undefined,
+        replyTo: params.replyTo || undefined,
+        subject: params.subject,
+        html: params.html,
+        text: params.text
+      });
+      return { deliveryType: 'SMTP', status: 'Delivered' };
+    } catch (err: any) {
+      const msg = err?.message || 'SMTP dispatch error';
+      console.warn('SMTP dispatch notice:', msg);
+      if (!transport.resendApiKey) {
+        return { deliveryType: 'SMTP', status: 'Failed', errorMessage: msg };
+      }
+      // SMTP ports are blocked on many free hosts (e.g. Render free): fall back to Resend over HTTPS.
+      console.warn('Falling back to Resend after SMTP failure.');
     }
-    return { ok: true };
-  } catch (err: any) {
-    return { ok: false, error: err?.message || 'Resend request failed.' };
   }
+
+  if (transport.resendApiKey) {
+    try {
+      const fromAddress = (process.env.RESEND_FROM_EMAIL || emailConfig.senderEmail || 'onboarding@resend.dev').trim();
+      const resendRes = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${transport.resendApiKey}`
+        },
+        body: JSON.stringify({
+          from: `${cleanSenderName} <${fromAddress}>`,
+          to: [params.to],
+          cc: params.cc ? [params.cc] : undefined,
+          reply_to: params.replyTo || undefined,
+          subject: params.subject,
+          html: params.html,
+          text: params.text
+        })
+      });
+      if (!resendRes.ok) {
+        const errData: any = await resendRes.json().catch(() => null);
+        const msg = errData?.message || `Resend HTTP ${resendRes.status}`;
+        console.warn('Resend dispatch notice:', msg);
+        return { deliveryType: 'Resend', status: 'Failed', errorMessage: msg };
+      }
+      return { deliveryType: 'Resend', status: 'Delivered' };
+    } catch (err: any) {
+      const msg = err?.message || 'Resend dispatch error';
+      console.warn('Resend dispatch notice:', msg);
+      return { deliveryType: 'Resend', status: 'Failed', errorMessage: msg };
+    }
+  }
+
+  return {
+    deliveryType: 'Admin Inbox Only',
+    status: 'Saved (SMTP Needed)',
+    errorMessage: 'Configure Gmail App Password or SMTP in Admin → Email Alerts to receive real emails.'
+  };
 }
 
 async function sendOwnerEmailAlert(appData: any, isTest = false): Promise<EmailNotificationLog | null> {
@@ -515,10 +727,10 @@ async function sendOwnerEmailAlert(appData: any, isTest = false): Promise<EmailN
   if (!recipient) return null;
 
   const isHighSubsidy = (Number(appData.subsidyPercent) >= 75) || (Number(appData.totalSubsidyAmount) >= 30000);
-  // The priority 🚨 badge is optional; when disabled the alert is still dispatched as a normal new-application email.
-  const showHighSubsidyBadge = isHighSubsidy && (emailConfig.notifyHighSubsidy || isTest);
-  const subjectPrefix = isTest ? '🧪 [TEST ALERT]' : (showHighSubsidyBadge ? '🚨 [HIGH SUBSIDY ALERT]' : '🔔 [NEW SUBSIDY ALERT]');
-  const subject = `${subjectPrefix} Application ${appData.id}: ${appData.fullName} (${appData.subsidyPercent}% Subsidy • ${appData.tvModel})`;
+  const subjectPrefix = isTest ? '🧪 [TEST ALERT]' : (isHighSubsidy ? '🚨 [HIGH SUBSIDY ALERT]' : '🔔 [NEW SUBSIDY ALERT]');
+  const cleanName = String(appData.fullName || 'Applicant').replace(/[\r\n]+/g, ' ');
+  const cleanTvModel = String(appData.tvModel || 'Sainex LED TV').replace(/[\r\n]+/g, ' ');
+  const subject = `${subjectPrefix} Application ${String(appData.id || '')}: ${cleanName} (${appData.subsidyPercent}% Subsidy • ${cleanTvModel})`;
 
   const htmlBody = `
     <!DOCTYPE html>
@@ -550,7 +762,7 @@ async function sendOwnerEmailAlert(appData: any, isTest = false): Promise<EmailN
         <div class="header">
           <div class="brand">Sainex LED TV Manufacturing Point • Pune, Maharashtra</div>
           <div class="title">${isTest ? '🧪 Test Email Alert' : '⚡ New Subsidy Application Received'}</div>
-          <div class="badge">${appData.subsidyPercent}% SUBSIDY • ${appData.subsidyMonths} MONTHS PLAN</div>
+          <div class="badge">${escapeXml(appData.subsidyPercent)}% SUBSIDY • ${escapeXml(appData.subsidyMonths)} MONTHS PLAN</div>
         </div>
         <div class="content">
           <div class="highlight-box">
@@ -559,16 +771,16 @@ async function sendOwnerEmailAlert(appData: any, isTest = false): Promise<EmailN
             <div style="font-size: 12px; color: #047857; margin-top: 4px;">Total Subsidy Benefit: ₹${(Number(appData.totalSubsidyAmount) || 0).toLocaleString()}</div>
           </div>
           <table class="grid">
-            <tr><td class="label">Application ID:</td><td class="value" style="color: #0757D5; font-family: monospace; font-size: 14px;">${appData.id}</td></tr>
-            <tr><td class="label">Applicant Full Name:</td><td class="value">${appData.fullName}</td></tr>
-            <tr><td class="label">Mobile Number:</td><td class="value"><a href="tel:${appData.mobile}" style="color: #0757D5; text-decoration: none;">${appData.mobile}</a></td></tr>
-            <tr><td class="label">Email Address:</td><td class="value">${appData.email}</td></tr>
-            <tr><td class="label">Location:</td><td class="value">${appData.district}, ${appData.state || 'Maharashtra'} (PIN: ${appData.pincode})</td></tr>
-            <tr><td class="label">Address:</td><td class="value">${appData.address}</td></tr>
-            <tr><td class="label">TV Model:</td><td class="value">${appData.tvModel}</td></tr>
-            <tr><td class="label">Old TV Exchange:</td><td class="value">${appData.exchangeIncluded || 'No'}</td></tr>
-            <tr><td class="label">Invoice Ref:</td><td class="value">${appData.purchaseInvoiceDetails || 'N/A'} (${appData.purchaseDate || 'N/A'})</td></tr>
-            <tr><td class="label">Submission Date:</td><td class="value">${appData.date || new Date().toLocaleDateString('en-GB')}</td></tr>
+            <tr><td class="label">Application ID:</td><td class="value" style="color: #0757D5; font-family: monospace; font-size: 14px;">${escapeXml(appData.id)}</td></tr>
+            <tr><td class="label">Applicant Full Name:</td><td class="value">${escapeXml(appData.fullName)}</td></tr>
+            <tr><td class="label">Mobile Number:</td><td class="value">${escapeXml(appData.mobile)}</td></tr>
+            <tr><td class="label">Email Address:</td><td class="value">${escapeXml(appData.email)}</td></tr>
+            <tr><td class="label">Location:</td><td class="value">${escapeXml(appData.district)}, ${escapeXml(appData.state || 'Maharashtra')} (PIN: ${escapeXml(appData.pincode)})</td></tr>
+            <tr><td class="label">Address:</td><td class="value">${escapeXml(appData.address)}</td></tr>
+            <tr><td class="label">TV Model:</td><td class="value">${escapeXml(appData.tvModel)}</td></tr>
+            <tr><td class="label">Old TV Exchange:</td><td class="value">${escapeXml(appData.exchangeIncluded || 'No')}</td></tr>
+            <tr><td class="label">Invoice Ref:</td><td class="value">${escapeXml(appData.purchaseInvoiceDetails || 'N/A')} (${escapeXml(appData.purchaseDate || 'N/A')})</td></tr>
+            <tr><td class="label">Submission Date:</td><td class="value">${escapeXml(appData.date || new Date().toLocaleDateString('en-GB'))}</td></tr>
             <tr><td class="label">Documents Attached:</td><td class="value">${appData.documents?.length || 0} file(s)</td></tr>
           </table>
           <div class="btn-wrap">
@@ -577,70 +789,37 @@ async function sendOwnerEmailAlert(appData: any, isTest = false): Promise<EmailN
         </div>
         <div class="footer">
           This is an automated notification from Sainex LED TV Manufacturing Point Alert Dispatcher.<br>
-          Delivered to Owner: ${recipient}
+          Delivered to Owner: ${escapeXml(recipient)}
         </div>
       </div>
     </body>
     </html>
   `;
 
-  let deliveryType: 'Resend' | 'SMTP' | 'Internal Service' = 'Internal Service';
-  let status: 'Delivered' | 'Queued' | 'Failed' = 'Failed';
-
-  const resendDispatch = await sendViaResend({
+  const textBody = `New Subsidy Application: ${appData.id} - ${appData.fullName}. TV Model: ${appData.tvModel}. ${appData.subsidyPercent}% Subsidy (₹${appData.monthlySubsidyAmount}/mo for ${appData.subsidyMonths} months). Mobile: ${appData.mobile}. Email: ${appData.email}. Location: ${appData.district}, ${appData.state || 'Maharashtra'}.`;
+  const dispatch = await deliverOutboundEmail({
     to: recipient,
+    cc: emailConfig.secondaryEmail || undefined,
+    replyTo: appData.email || undefined,
     subject,
     html: htmlBody,
-    text: `New Subsidy Application: ${appData.id} - ${appData.fullName}. TV Model: ${appData.tvModel}. ${appData.subsidyPercent}% Subsidy (₹${appData.monthlySubsidyAmount}/mo for ${appData.subsidyMonths} months). Mobile: ${appData.mobile}.`
+    text: textBody
   });
-  if (resendDispatch.ok) {
-    deliveryType = 'Resend';
-    status = 'Delivered';
-  } else {
-    status = 'Failed';
-  }
-
-  if (deliveryType === 'Internal Service' && emailConfig.smtpHost && emailConfig.smtpUser && emailConfig.smtpPassword) {
-    try {
-      const transporter = nodemailer.createTransport({
-        host: emailConfig.smtpHost,
-        port: emailConfig.smtpPort || 587,
-        secure: Boolean(emailConfig.smtpSecure),
-        auth: {
-          user: emailConfig.smtpUser,
-          pass: emailConfig.smtpPassword
-        }
-      });
-      await transporter.sendMail({
-        from: `"${emailConfig.senderName}" <${emailConfig.senderEmail}>`,
-        to: recipient,
-        cc: emailConfig.secondaryEmail || undefined,
-        subject,
-        html: htmlBody,
-        text: `New Subsidy Application: ${appData.id} - ${appData.fullName}. TV Model: ${appData.tvModel}. ${appData.subsidyPercent}% Subsidy (₹${appData.monthlySubsidyAmount}/mo for ${appData.subsidyMonths} months). Mobile: ${appData.mobile}.`
-      });
-      deliveryType = 'SMTP';
-      status = 'Delivered';
-    } catch (err: any) {
-      console.warn('SMTP dispatch notice:', err?.message);
-      deliveryType = 'Internal Service';
-      status = 'Failed';
-    }
-  }
 
   const logEntry: EmailNotificationLog = {
     id: 'email-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
     recipient,
     recipientType: 'Owner',
-    statusTrigger: 'Submitted',
+    statusTrigger: isTest ? 'Test Alert' : 'Submitted',
     subject,
     previewText: `${appData.fullName} applied for ${appData.subsidyPercent}% Subsidy on ${appData.tvModel} (₹${(appData.monthlySubsidyAmount || 0).toLocaleString()}/mo)`,
     htmlBody,
-    status,
+    status: dispatch.status,
     applicationId: appData.id,
     applicantName: appData.fullName,
     sentAt: new Date().toISOString(),
-    deliveryType,
+    deliveryType: dispatch.deliveryType,
+    errorMessage: dispatch.errorMessage,
     details: {
       subsidyPercent: appData.subsidyPercent,
       subsidyMonths: appData.subsidyMonths,
@@ -655,7 +834,174 @@ async function sendOwnerEmailAlert(appData: any, isTest = false): Promise<EmailN
   db.emailLogs.unshift(logEntry);
   if (db.emailLogs.length > 100) db.emailLogs.pop();
 
-  void insertSupabaseEmailLog(logEntry);
+  broadcastAdminEvent('new_email_notification', logEntry);
+  return logEntry;
+}
+
+async function sendContactMessageEmailAlert(msgData: any): Promise<EmailNotificationLog | null> {
+  if (!emailConfig.enabled || emailConfig.notifyOnContactForm === false) {
+    return null;
+  }
+
+  const recipient = (emailConfig.ownerEmail || 'lakshyagamer6067@gmail.com').trim();
+  if (!recipient) return null;
+
+  const isFeedback = String(msgData.message || '').startsWith('[Rating:') || msgData.email === 'feedback@sainexcustomer.in';
+  const cleanName = String(msgData.name || 'Visitor').replace(/[\r\n]+/g, ' ');
+  const subject = isFeedback
+    ? `⭐ [CUSTOMER FEEDBACK] ${cleanName} shared a rating — Sainex LED TV`
+    : `📩 [NEW CONTACT ENQUIRY] Message from ${cleanName} — Sainex LED TV`;
+
+  const htmlBody = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #071B3A; margin: 0; padding: 24px; color: #1e293b; }
+        .card { max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 18px; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.2); }
+        .header { background: linear-gradient(135deg, #071B3A 0%, #0757D5 100%); padding: 26px; text-align: center; color: #ffffff; }
+        .brand { font-size: 12px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: #38bdf8; }
+        .title { font-size: 21px; font-weight: 900; margin: 8px 0 0 0; }
+        .content { padding: 26px; font-size: 14px; line-height: 1.6; }
+        .msg-box { background: #f8fafc; border-left: 4px solid #0757D5; padding: 16px; border-radius: 8px; margin: 16px 0; white-space: pre-wrap; color: #0f172a; }
+        .grid { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        .grid td { padding: 9px 0; border-bottom: 1px solid #f1f5f9; font-size: 13px; }
+        .label { color: #64748b; font-weight: 600; width: 35%; }
+        .value { color: #0f172a; font-weight: 700; }
+        .footer { background: #f8fafc; padding: 14px; text-align: center; font-size: 11px; color: #94a3b8; border-top: 1px solid #e2e8f0; }
+      </style>
+    </head>
+    <body>
+      <div class="card">
+        <div class="header">
+          <div class="brand">Sainex LED TV Manufacturing Point • Pune, Maharashtra</div>
+          <div class="title">${isFeedback ? '⭐ New Customer Feedback Received' : '📩 New Contact Form Enquiry'}</div>
+        </div>
+        <div class="content">
+          <table class="grid">
+            <tr><td class="label">Reference ID:</td><td class="value">${escapeXml(msgData.id)}</td></tr>
+            <tr><td class="label">Full Name:</td><td class="value">${escapeXml(msgData.name)}</td></tr>
+            <tr><td class="label">Email Address:</td><td class="value">${escapeXml(msgData.email)}</td></tr>
+            <tr><td class="label">Mobile Number:</td><td class="value">${escapeXml(msgData.mobile || 'Not provided')}</td></tr>
+            <tr><td class="label">Submitted Date:</td><td class="value">${escapeXml(msgData.date)}</td></tr>
+          </table>
+          <div class="msg-box">
+            <strong>Message / Feedback:</strong><br><br>${escapeXml(msgData.message)}
+          </div>
+          <p style="font-size: 12px; color: #64748b;">Saved in your Owner Admin Portal under <strong>Messages</strong>.</p>
+        </div>
+        <div class="footer">
+          Automated Contact Notification from Sainex LED TV Manufacturing Point.<br>
+          Delivered to Owner: ${escapeXml(recipient)}
+        </div>
+      </div>
+    </body>
+    </html>
+  `;
+
+  const textBody = `${isFeedback ? 'Customer Feedback' : 'Contact Enquiry'} (${msgData.id})\nFrom: ${msgData.name}\nEmail: ${msgData.email}\nMobile: ${msgData.mobile || 'N/A'}\nDate: ${msgData.date}\n\nMessage:\n${msgData.message}`;
+
+  const dispatch = await deliverOutboundEmail({
+    to: recipient,
+    cc: emailConfig.secondaryEmail || undefined,
+    replyTo: msgData.email && msgData.email !== 'feedback@sainexcustomer.in' ? msgData.email : undefined,
+    subject,
+    html: htmlBody,
+    text: textBody
+  });
+
+  const logEntry: EmailNotificationLog = {
+    id: 'email-msg-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+    recipient,
+    recipientType: 'Owner',
+    statusTrigger: isFeedback ? 'Feedback Form' : 'Contact Form',
+    subject,
+    previewText: `${msgData.name}: ${String(msgData.message || '').slice(0, 120)}`,
+    htmlBody,
+    status: dispatch.status,
+    applicationId: msgData.id,
+    applicantName: msgData.name,
+    sentAt: new Date().toISOString(),
+    deliveryType: dispatch.deliveryType,
+    errorMessage: dispatch.errorMessage,
+    details: {
+      email: msgData.email,
+      mobile: msgData.mobile
+    }
+  };
+
+  db.emailLogs = db.emailLogs || [];
+  db.emailLogs.unshift(logEntry);
+  if (db.emailLogs.length > 100) db.emailLogs.pop();
+
+  broadcastAdminEvent('new_email_notification', logEntry);
+  return logEntry;
+}
+
+async function sendDocumentUploadEmailAlert(appData: any, addedDocs: any[]): Promise<EmailNotificationLog | null> {
+  if (!emailConfig.enabled) return null;
+  const recipient = (emailConfig.ownerEmail || 'lakshyagamer6067@gmail.com').trim();
+  if (!recipient) return null;
+
+  const cleanName = String(appData.fullName || 'Applicant').replace(/[\r\n]+/g, ' ');
+  const subject = `📎 [DOCUMENTS UPLOADED] ${String(appData.id || '')}: ${cleanName} attached ${addedDocs.length} document(s)`;
+  const docListHtml = addedDocs
+    .map(d => `<li><strong>${escapeXml(d.type || 'Document')}:</strong> ${escapeXml(d.name || 'file')} (${escapeXml(d.size || '')})</li>`)
+    .join('');
+
+  const htmlBody = `
+    <!DOCTYPE html>
+    <html>
+    <head><meta charset="utf-8"></head>
+    <body style="font-family: sans-serif; background: #071B3A; padding: 24px; color: #1e293b;">
+      <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 16px; overflow: hidden;">
+        <div style="background: linear-gradient(135deg, #071B3A 0%, #0757D5 100%); color: #ffffff; padding: 24px; text-align: center;">
+          <div style="font-size: 12px; font-weight: 800; color: #38bdf8;">SAINEX LED TV MANUFACTURING POINT</div>
+          <h2 style="margin: 8px 0 0 0;">📎 Additional Documents Uploaded</h2>
+        </div>
+        <div style="padding: 24px; font-size: 14px; line-height: 1.6;">
+          <p><strong>Applicant:</strong> ${escapeXml(appData.fullName)} (${escapeXml(appData.id)})</p>
+          <p><strong>Mobile / Email:</strong> ${escapeXml(appData.mobile)} • ${escapeXml(appData.email)}</p>
+          <p><strong>Newly Attached Files (${addedDocs.length}):</strong></p>
+          <ul>${docListHtml}</ul>
+          <p style="font-size: 12px; color: #64748b;">Total documents now on file: ${(appData.documents || []).length}. Open the Admin Portal to inspect and verify.</p>
+        </div>
+      </div>
+    </body>
+    </html>
+  `;
+
+  const dispatch = await deliverOutboundEmail({
+    to: recipient,
+    cc: emailConfig.secondaryEmail || undefined,
+    replyTo: appData.email || undefined,
+    subject,
+    html: htmlBody,
+    text: `${appData.fullName} (${appData.id}) uploaded ${addedDocs.length} new document(s): ${addedDocs.map(d => d.name).join(', ')}`
+  });
+
+  const logEntry: EmailNotificationLog = {
+    id: 'email-doc-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+    recipient,
+    recipientType: 'Owner',
+    statusTrigger: 'Documents Uploaded',
+    subject,
+    previewText: `${appData.fullName} (${appData.id}) uploaded ${addedDocs.length} verification document(s)`,
+    htmlBody,
+    status: dispatch.status,
+    applicationId: appData.id,
+    applicantName: appData.fullName,
+    sentAt: new Date().toISOString(),
+    deliveryType: dispatch.deliveryType,
+    errorMessage: dispatch.errorMessage,
+    details: { documentsAdded: addedDocs.length }
+  };
+
+  db.emailLogs = db.emailLogs || [];
+  db.emailLogs.unshift(logEntry);
+  if (db.emailLogs.length > 100) db.emailLogs.pop();
+
   broadcastAdminEvent('new_email_notification', logEntry);
   return logEntry;
 }
@@ -672,9 +1018,10 @@ async function sendApplicantStatusEmail(
   if (!recipient) return null;
 
   const isVerified = nextStatus === 'Verified';
+  const safeAppId = String(appData.id || '').replace(/[\r\n]+/g, ' ');
   const subject = isVerified
-    ? `✅ [VERIFIED] Subsidy Application ${appData.id} Documents Cleared — Sainex LED TV`
-    : `⚠️ [ACTION REQUIRED] Subsidy Application ${appData.id} Status: Rejected — Sainex LED TV`;
+    ? `✅ [VERIFIED] Subsidy Application ${safeAppId} Documents Cleared — Sainex LED TV`
+    : `⚠️ [ACTION REQUIRED] Subsidy Application ${safeAppId} Status: Rejected — Sainex LED TV`;
 
   const bannerColor = isVerified ? 'linear-gradient(135deg, #064e3b 0%, #059669 100%)' : 'linear-gradient(135deg, #7f1d1d 0%, #dc2626 100%)';
   const badgeBg = isVerified ? '#d1fae5' : '#fee2e2';
@@ -682,9 +1029,10 @@ async function sendApplicantStatusEmail(
   const headline = isVerified
     ? '✅ Your Documents & Application Are Verified!'
     : '⚠️ Important Update on Your Subsidy Application';
+  const safeFullName = escapeXml(appData.fullName);
   const introText = isVerified
-    ? `Great news, ${appData.fullName}! Our verification desk at Sainex LED TV Manufacturing Point has verified your invoice and identity documents. Your application is now queued for final payout approval.`
-    : `Dear ${appData.fullName}, after reviewing your subsidy application (${appData.id}), our verification team could not clear it at this stage. Please review the remarks below and re-upload valid documents if applicable.`;
+    ? `Great news, ${safeFullName}! Our verification desk at Sainex LED TV Manufacturing Point has verified your invoice and identity documents. Your application is now queued for final payout approval.`
+    : `Dear ${safeFullName}, after reviewing your subsidy application (${escapeXml(appData.id)}), our verification team could not clear it at this stage. Please review the remarks below and re-upload valid documents if applicable.`;
 
   const htmlBody = `
     <!DOCTYPE html>
@@ -712,70 +1060,36 @@ async function sendApplicantStatusEmail(
         <div class="header">
           <div class="brand">Sainex LED TV Manufacturing Point • Pune, Maharashtra</div>
           <div class="title">${headline}</div>
-          <div class="badge">STATUS: ${nextStatus.toUpperCase()}</div>
+          <div class="badge">STATUS: ${escapeXml(nextStatus.toUpperCase())}</div>
         </div>
         <div class="content">
           <p>${introText}</p>
           <div class="remarks-box">
             <strong>Verification Remarks:</strong><br>
-            ${appData.adminRemarks || (isVerified ? 'Documents verified cleanly. Moving to final approval.' : 'Submitted documents did not match invoice verification criteria.')}
+            ${escapeXml(appData.adminRemarks || (isVerified ? 'Documents verified cleanly. Moving to final approval.' : 'Submitted documents did not match invoice verification criteria.'))}
           </div>
           <table class="grid">
-            <tr><td class="label">Application ID:</td><td class="value">${appData.id}</td></tr>
-            <tr><td class="label">LED TV Model:</td><td class="value">${appData.tvModel}</td></tr>
-            <tr><td class="label">Subsidy Plan:</td><td class="value">${appData.subsidyPercent}% Subsidy • ${appData.subsidyMonths} Months</td></tr>
+            <tr><td class="label">Application ID:</td><td class="value">${escapeXml(appData.id)}</td></tr>
+            <tr><td class="label">LED TV Model:</td><td class="value">${escapeXml(appData.tvModel)}</td></tr>
+            <tr><td class="label">Subsidy Plan:</td><td class="value">${escapeXml(appData.subsidyPercent)}% Subsidy • ${escapeXml(appData.subsidyMonths)} Months</td></tr>
             <tr><td class="label">Monthly Payout:</td><td class="value">₹${(Number(appData.monthlySubsidyAmount) || 0).toLocaleString()} / month</td></tr>
           </table>
         </div>
         <div class="footer">
           Automated Status Notification from Sainex LED TV Manufacturing Point.<br>
-          Sent to Applicant: ${recipient}
+          Sent to Applicant: ${escapeXml(recipient)}
         </div>
       </div>
     </body>
     </html>
   `;
 
-  let deliveryType: 'Resend' | 'SMTP' | 'Internal Service' = 'Internal Service';
-  let deliveryStatus: 'Delivered' | 'Queued' | 'Failed' = 'Failed';
-
-  const resendStatusDispatch = await sendViaResend({
+  const dispatch = await deliverOutboundEmail({
     to: recipient,
     subject,
     html: htmlBody,
     text: `${headline} Application ID: ${appData.id}. Status: ${nextStatus}. Remarks: ${appData.adminRemarks || ''}`
   });
-  if (resendStatusDispatch.ok) {
-    deliveryType = 'Resend';
-    deliveryStatus = 'Delivered';
-  }
-
-  if (deliveryType === 'Internal Service' && emailConfig.smtpHost && emailConfig.smtpUser && emailConfig.smtpPassword) {
-    try {
-      const transporter = nodemailer.createTransport({
-        host: emailConfig.smtpHost,
-        port: emailConfig.smtpPort || 587,
-        secure: Boolean(emailConfig.smtpSecure),
-        auth: {
-          user: emailConfig.smtpUser,
-          pass: emailConfig.smtpPassword
-        }
-      });
-      await transporter.sendMail({
-        from: `"${emailConfig.senderName}" <${emailConfig.senderEmail}>`,
-        to: recipient,
-        subject,
-        html: htmlBody,
-        text: `${headline} Application ID: ${appData.id}. Status: ${nextStatus}. Remarks: ${appData.adminRemarks || ''}`
-      });
-      deliveryType = 'SMTP';
-      deliveryStatus = 'Delivered';
-    } catch (err: any) {
-      console.warn('Applicant status SMTP notice:', err?.message);
-      deliveryType = 'Internal Service';
-      deliveryStatus = 'Failed';
-    }
-  }
 
   const logEntry: EmailNotificationLog = {
     id: 'email-status-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
@@ -785,11 +1099,12 @@ async function sendApplicantStatusEmail(
     subject,
     previewText: `Applicant status updated to ${nextStatus} for ${appData.fullName} (${appData.id}) — ${appData.tvModel}`,
     htmlBody,
-    status: deliveryStatus,
+    status: dispatch.status,
     applicationId: appData.id,
     applicantName: appData.fullName,
     sentAt: new Date().toISOString(),
-    deliveryType,
+    deliveryType: dispatch.deliveryType,
+    errorMessage: dispatch.errorMessage,
     details: {
       nextStatus,
       subsidyPercent: appData.subsidyPercent,
@@ -811,13 +1126,11 @@ async function sendApplicantStatusEmail(
     recipient,
     subject,
     previewText: logEntry.previewText,
-    deliveryType,
-    deliveryStatus,
+    deliveryType: dispatch.deliveryType,
+    deliveryStatus: dispatch.status,
     sentAt: logEntry.sentAt
   });
 
-  void insertSupabaseEmailLog(logEntry);
-  void upsertSupabaseApplication(appData);
   broadcastAdminEvent('new_email_notification', logEntry);
   return logEntry;
 }
@@ -831,39 +1144,6 @@ function getRealStats() {
   };
 }
 
-let supabaseHydrated = false;
-let supabaseHydrationPromise: Promise<void> | null = null;
-
-async function ensureSupabaseHydrated() {
-  if (supabaseHydrated) return;
-  if (!supabaseHydrationPromise) {
-    supabaseHydrationPromise = hydrateFromSupabase({
-      db,
-      siteConfig,
-      emailConfig,
-      adminCredentials,
-      initialProducts,
-      initialOffers,
-    })
-      .then((ok) => {
-        if (ok) supabaseHydrated = true;
-      })
-      .finally(() => {
-        supabaseHydrationPromise = null;
-      });
-  }
-  await supabaseHydrationPromise;
-}
-
-app.use('/api', async (_req, _res, next) => {
-  try {
-    await ensureSupabaseHydrated();
-  } catch (err) {
-    console.warn('Supabase sync skipped:', err);
-  }
-  next();
-});
-
 // ----------------------------------------------------------------------
 // PUBLIC ENDPOINTS
 // ----------------------------------------------------------------------
@@ -872,9 +1152,9 @@ app.get('/api/health', (_req, res) => {
 });
 
 // ----------------------------------------------------------------------
-// CUSTOMER AUTHENTICATION ENDPOINTS (Supabase Auth + Fallback)
+// CUSTOMER AUTHENTICATION ENDPOINTS (Firebase Auth + Local Session Fallback)
 // ----------------------------------------------------------------------
-app.post('/api/auth/signup', async (req, res) => {
+app.post('/api/auth/signup', (req, res) => {
   const email = String(req.body?.email || '').trim().toLowerCase();
   const password = String(req.body?.password || '');
   const fullName = String(req.body?.fullName || '').trim();
@@ -884,27 +1164,6 @@ app.post('/api/auth/signup', async (req, res) => {
   }
   if (password.length < 6) {
     return res.status(400).json({ error: 'Password must be at least 6 characters.' });
-  }
-
-  // Security: The private Admin account must never be created via the public customer sign-up flow.
-  if (adminCredentials.email && email === adminCredentials.email) {
-    return res.status(403).json({ error: 'This is the private admin account and cannot be registered here.' });
-  }
-
-  if (isSupabaseConfigured()) {
-    const result = await supabaseSignUp(email, password, fullName || email.split('@')[0]);
-    if ('error' in result) {
-      if (result.error !== 'SUPABASE_NOT_CONFIGURED') {
-        return res.status(result.status || 400).json({ error: result.error });
-      }
-    } else {
-      const matchedApps = db.applications.filter(a => a.email.toLowerCase() === result.user.email.toLowerCase());
-      return res.status(201).json({
-        token: result.token,
-        user: result.user,
-        applications: matchedApps.map(buildLoyaltyProfile),
-      });
-    }
   }
 
   if (customerAccounts[email]) {
@@ -928,28 +1187,12 @@ app.post('/api/auth/signup', async (req, res) => {
   });
 });
 
-app.post('/api/auth/login', async (req, res) => {
+app.post('/api/auth/login', (req, res) => {
   const email = String(req.body?.email || '').trim().toLowerCase();
   const password = String(req.body?.password || '');
 
   if (!email || !password) {
     return res.status(400).json({ error: 'Email and password are required.' });
-  }
-
-  if (isSupabaseConfigured()) {
-    const result = await supabaseSignIn(email, password);
-    if ('error' in result) {
-      if (result.error !== 'SUPABASE_NOT_CONFIGURED') {
-        return res.status(result.status || 401).json({ error: result.error });
-      }
-    } else {
-      const matchedApps = db.applications.filter(a => a.email.toLowerCase() === result.user.email.toLowerCase());
-      return res.json({
-        token: result.token,
-        user: result.user,
-        applications: matchedApps.map(buildLoyaltyProfile),
-      });
-    }
   }
 
   const account = customerAccounts[email];
@@ -1276,40 +1519,12 @@ app.get('/api/loyalty/og-card.svg', (req, res) => {
 
 const REGIONAL_MAHARASHTRA_HUBS: Array<{ district: string; state: string; eta: string; localOffer: string; extraDiscountPct: number }> = [
   { district: 'Pune', state: 'Maharashtra', eta: 'Same-Day Factory Gate Dispatch', localOffer: 'Factory-Direct ₹1,500 Extra Bonus + Free Wall Mount', extraDiscountPct: 5 },
-  { district: 'Mumbai City', state: 'Maharashtra', eta: '24-Hour Metro Express Delivery', localOffer: 'Free Soundbar Wall Kit + Priority Installation', extraDiscountPct: 4 },
-  { district: 'Mumbai Suburban', state: 'Maharashtra', eta: '24-Hour Metro Express Delivery', localOffer: 'Free Wall-Mount + Priority Home Demo', extraDiscountPct: 4 },
+  { district: 'Mumbai', state: 'Maharashtra', eta: '24-Hour Metro Express Delivery', localOffer: 'Free Soundbar Wall Kit + Priority Installation', extraDiscountPct: 4 },
   { district: 'Thane', state: 'Maharashtra', eta: '24-Hour Express Hub Dispatch', localOffer: 'Extra ₹1,200 Exchange Bonus + Zero-Fee Setup', extraDiscountPct: 4 },
   { district: 'Nagpur', state: 'Maharashtra', eta: '24-48 Hour Vidarbha Hub Dispatch', localOffer: 'Free Voltage Stabilizer + Express Subsidy Desk', extraDiscountPct: 4 },
   { district: 'Nashik', state: 'Maharashtra', eta: '24-Hour Regional Hub Dispatch', localOffer: 'Extra ₹1,000 Cashback on UPI + Free Installation', extraDiscountPct: 3 },
-  { district: 'Chhatrapati Sambhajinagar', state: 'Maharashtra', eta: '24-48 Hour Regional Dispatch', localOffer: 'Free HDMI 2.1 Cable + Priority KYC Pickup', extraDiscountPct: 3 },
-  { district: 'Solapur', state: 'Maharashtra', eta: '48-Hour District Hub Delivery', localOffer: 'Free Wall-Mount + Doorstep Installation', extraDiscountPct: 3 },
-  { district: 'Kolhapur', state: 'Maharashtra', eta: '48-Hour District Hub Delivery', localOffer: 'Extra ₹800 Old TV Exchange Bonus + Free Setup', extraDiscountPct: 3 },
-  { district: 'Satara', state: 'Maharashtra', eta: '48-Hour District Hub Delivery', localOffer: 'Free Wall-Mount + Priority Demo', extraDiscountPct: 3 },
-  { district: 'Sangli', state: 'Maharashtra', eta: '48-Hour District Hub Delivery', localOffer: 'Free HDMI Cable + Zero-Fee Installation', extraDiscountPct: 3 },
-  { district: 'Ahilyanagar', state: 'Maharashtra', eta: '24-48 Hour Regional Dispatch', localOffer: 'Extra ₹1,000 Exchange Bonus + Free Setup', extraDiscountPct: 3 },
-  { district: 'Raigad', state: 'Maharashtra', eta: '48-Hour Coastal Express Dispatch', localOffer: 'Free Wall-Mount + Priority Installation', extraDiscountPct: 3 },
-  { district: 'Palghar', state: 'Maharashtra', eta: '48-Hour Coastal Express Dispatch', localOffer: 'Free Surge Protector + Free Setup', extraDiscountPct: 3 },
-  { district: 'Jalgaon', state: 'Maharashtra', eta: '48-Hour North Maharashtra Dispatch', localOffer: 'Free Voltage Stabilizer + Priority KYC', extraDiscountPct: 3 },
-  { district: 'Amravati', state: 'Maharashtra', eta: '48-Hour Vidarbha Regional Dispatch', localOffer: 'Priority Subsidy Verification Desk', extraDiscountPct: 3 },
-  { district: 'Nanded', state: 'Maharashtra', eta: '48-Hour Marathwada Dispatch', localOffer: 'Free Wall-Mount + Doorstep Setup', extraDiscountPct: 3 },
-  { district: 'Akola', state: 'Maharashtra', eta: '48-Hour Vidarbha Regional Dispatch', localOffer: 'Instant ₹750 Cashback on UPI Delivery', extraDiscountPct: 3 },
-  { district: 'Latur', state: 'Maharashtra', eta: '48-Hour Marathwada Dispatch', localOffer: 'Free HDMI Cable + Free Installation', extraDiscountPct: 3 },
-  { district: 'Dhule', state: 'Maharashtra', eta: '48-Hour North Maharashtra Dispatch', localOffer: 'Free Wall-Mount + Priority Demo', extraDiscountPct: 3 },
-  { district: 'Ratnagiri', state: 'Maharashtra', eta: '48-Hour Coastal Express Dispatch', localOffer: 'Free Surge Guard + Priority Installation', extraDiscountPct: 3 },
-  { district: 'Sindhudurg', state: 'Maharashtra', eta: '48-Hour Coastal Express Dispatch', localOffer: 'Free Wall-Mount + Doorstep Document Pickup', extraDiscountPct: 3 },
+  { district: 'Aurangabad', state: 'Maharashtra', eta: '24-48 Hour Regional Dispatch', localOffer: 'Free HDMI 2.1 Cable + Priority KYC Pickup', extraDiscountPct: 3 },
 ];
-
-const MAHARASHTRA_DISTRICT_ALIASES: Record<string, string> = {
-  mumbai: 'mumbai city',
-  aurangabad: 'chhatrapati sambhajinagar',
-  ahmednagar: 'ahilyanagar',
-};
-
-function findMaharashtraHub(district: string) {
-  const normalized = district.trim().toLowerCase();
-  const canonical = MAHARASHTRA_DISTRICT_ALIASES[normalized] || normalized;
-  return REGIONAL_MAHARASHTRA_HUBS.find(h => h.district.toLowerCase() === canonical) || null;
-}
 
 app.get('/api/loyalty/district-offers', (req, res) => {
   const rawDistrict = String(req.query?.district || 'Pune').trim() || 'Pune';
@@ -1317,7 +1532,7 @@ app.get('/api/loyalty/district-offers', (req, res) => {
   const normalizedDistrict = rawDistrict.toLowerCase();
 
   const haryanaMatch = HARYANA_HUBS.find(h => h.district.toLowerCase() === normalizedDistrict);
-  const maharashtraMatch = findMaharashtraHub(rawDistrict);
+  const maharashtraMatch = REGIONAL_MAHARASHTRA_HUBS.find(h => h.district.toLowerCase() === normalizedDistrict);
 
   const resolvedState = haryanaMatch
     ? 'Haryana'
@@ -1437,7 +1652,6 @@ app.post('/api/loyalty/:id/referral', async (req, res) => {
   if (!found.referralCode || regenerate) {
     const suffix = crypto.randomBytes(3).toString('hex').toUpperCase();
     found.referralCode = `SNX-REF-${suffix}`;
-    await upsertSupabaseApplication(found);
   }
   res.json(buildLoyaltyProfile(found));
 });
@@ -1472,8 +1686,6 @@ app.post('/api/loyalty/:id/redeem', async (req, res) => {
     redeemedAt: new Date().toISOString()
   });
 
-  await upsertSupabaseApplication(found);
-
   res.json({
     success: true,
     message: `Redeemed ${coupon.discount} (${coupon.code}) successfully!`,
@@ -1488,22 +1700,12 @@ app.post('/api/applications', async (req, res) => {
   const mobile = String(body.mobile || '').trim();
   const email = String(body.email || '').trim();
   const address = String(body.address || '').trim();
-  const rawDistrict = String(body.district || '').trim();
+  const district = String(body.district || '').trim();
   const pincode = String(body.pincode || '').trim();
 
-  if (!fullName || !mobile || !email || !address || !rawDistrict || !pincode) {
+  if (!fullName || !mobile || !email || !address || !district || !pincode) {
     return res.status(400).json({ error: 'Please fill all required applicant fields.' });
   }
-
-  // Resolve the district against the supported service hubs and infer the state when possible.
-  const haryanaDistrict = HARYANA_HUBS.find(h => h.district.toLowerCase() === rawDistrict.toLowerCase());
-  const maharashtraDistrict = findMaharashtraHub(rawDistrict);
-  const district = haryanaDistrict?.district || maharashtraDistrict?.district || rawDistrict;
-  const state = haryanaDistrict
-    ? 'Haryana'
-    : maharashtraDistrict
-    ? 'Maharashtra'
-    : String(body.state || '').trim() || 'Maharashtra';
 
   const subsidyPercent = Math.min(80, Math.max(50, Number(body.subsidyPercent) || 70));
   const subsidyMonths = Math.min(12, Math.max(8, Number(body.subsidyMonths) || 12));
@@ -1515,9 +1717,7 @@ app.post('/api/applications', async (req, res) => {
   const randomId = 'APP2025' + Math.floor(100000 + Math.random() * 900000);
   const referralCodeInput = String(body.referralCode || '').trim().toUpperCase();
   const rawDocs = Array.isArray(body.documents) ? body.documents.slice(0, 5) : [];
-  const documents = await Promise.all(
-    rawDocs.map((d: any) => uploadDocumentToSupabaseStorage(randomId, d))
-  );
+  const documents = rawDocs.map((d: any) => storeUploadedDocument(randomId, d));
 
   let referrerApp: any = null;
   if (referralCodeInput) {
@@ -1572,12 +1772,10 @@ app.post('/api/applications', async (req, res) => {
       date: newApp.date,
       bonusPoints: 500
     });
-    await upsertSupabaseApplication(referrerApp);
     broadcastAdminEvent('application_updated', referrerApp);
   }
 
   db.applications.unshift(newApp);
-  await upsertSupabaseApplication(newApp);
 
   // Automatic Owner Email Notification Service Alert
   sendOwnerEmailAlert(newApp).catch(err => {
@@ -1598,117 +1796,15 @@ app.post('/api/applications/:id/documents', async (req, res) => {
   if (docs.length === 0) {
     return res.status(400).json({ error: 'No documents provided.' });
   }
-  const cleanDocs = await Promise.all(
-    docs.slice(0, 5).map((d: any) => uploadDocumentToSupabaseStorage(appItem.id, d))
-  );
+  const cleanDocs = docs.slice(0, 5).map((d: any) => storeUploadedDocument(appItem.id, d));
 
   appItem.documents = [...(appItem.documents || []), ...cleanDocs];
-  await upsertSupabaseApplication(appItem);
+  sendDocumentUploadEmailAlert(appItem, cleanDocs).catch(err => {
+    console.error('Document upload email alert error:', err?.message || err);
+  });
   broadcastAdminEvent('application_updated', appItem);
   res.json({ success: true, id: appItem.id, documents: appItem.documents });
 });
-
-async function sendContactOwnerEmail(msg: { name: string; email: string; mobile: string; message: string }): Promise<EmailNotificationLog | null> {
-  if (!emailConfig.enabled) return null;
-  const recipient = (emailConfig.ownerEmail || 'jaatlakshya496@gmail.com').trim();
-  if (!recipient) return null;
-
-  const subject = `📩 [CONTACT MESSAGE] ${msg.name} — Sainex LED TV Manufacturing Point`;
-  const htmlBody = `
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <meta charset="utf-8">
-      <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #071B3A; margin: 0; padding: 24px; color: #1e293b; }
-        .card { max-width: 620px; margin: 0 auto; background: #ffffff; border-radius: 20px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
-        .header { background: linear-gradient(135deg, #071B3A 0%, #0757D5 100%); padding: 28px; text-align: center; color: #ffffff; }
-        .brand { font-size: 13px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: #38bdf8; }
-        .title { font-size: 20px; font-weight: 900; margin: 8px 0 0 0; }
-        .content { padding: 28px; }
-        .message-box { background: #F4F8FF; border: 1px solid #dbeafe; border-radius: 14px; padding: 16px; font-size: 14px; line-height: 1.6; color: #0f172a; }
-        .footer { background: #f8fafc; padding: 16px; text-align: center; font-size: 11px; color: #94a3b8; border-top: 1px solid #e2e8f0; }
-      </style>
-    </head>
-    <body>
-      <div class="card">
-        <div class="header">
-          <div class="brand">Sainex LED TV Manufacturing Point • Pune, Maharashtra</div>
-          <div class="title">📩 New Website Contact Message</div>
-        </div>
-        <div class="content">
-          <div class="message-box">
-            <strong>From:</strong> ${msg.name}<br />
-            <strong>Email:</strong> ${msg.email}<br />
-            ${msg.mobile ? ('<strong>Mobile:</strong> ' + msg.mobile + '<br />') : ''}
-            <strong>Message:</strong><br />
-            ${msg.message}
-          </div>
-        </div>
-        <div class="footer">
-          This is an automated notification from the Sainex LED TV Manufacturing Point Alert Dispatcher.<br />
-          Delivered to Owner: ${recipient}
-        </div>
-      </div>
-    </body>
-    </html>
-  `;
-
-  const textBody = `New Website Contact Message from ${msg.name} (${msg.email}). ${msg.mobile ? 'Mobile: ' + msg.mobile + '. ' : ''}Message: ${msg.message}`;
-
-  let deliveryType: 'Resend' | 'SMTP' | 'Internal Service' = 'Internal Service';
-  let status: 'Delivered' | 'Queued' | 'Failed' = 'Failed';
-
-  const resendDispatch = await sendViaResend({ to: recipient, subject, html: htmlBody, text: textBody });
-  if (resendDispatch.ok) {
-    deliveryType = 'Resend';
-    status = 'Delivered';
-  } else if (emailConfig.smtpHost && emailConfig.smtpUser && emailConfig.smtpPassword) {
-    try {
-      const transporter = nodemailer.createTransport({
-        host: emailConfig.smtpHost,
-        port: emailConfig.smtpPort || 587,
-        secure: Boolean(emailConfig.smtpSecure),
-        auth: { user: emailConfig.smtpUser, pass: emailConfig.smtpPassword }
-      });
-      await transporter.sendMail({
-        from: `"${emailConfig.senderName}" <${emailConfig.senderEmail}>`,
-        to: recipient,
-        subject,
-        html: htmlBody,
-        text: textBody
-      });
-      deliveryType = 'SMTP';
-      status = 'Delivered';
-    } catch (err: any) {
-      console.warn('Contact SMTP dispatch notice:', err?.message);
-      deliveryType = 'Internal Service';
-      status = 'Failed';
-    }
-  }
-
-  const logEntry: EmailNotificationLog = {
-    id: 'email-contact-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
-    recipient,
-    recipientType: 'Owner',
-    statusTrigger: 'Contact',
-    subject,
-    previewText: `New contact message from ${msg.name}: ${msg.message.slice(0, 90)}`,
-    htmlBody,
-    status,
-    sentAt: new Date().toISOString(),
-    deliveryType,
-    details: { source: 'contact', name: msg.name, email: msg.email, mobile: msg.mobile }
-  };
-
-  db.emailLogs = db.emailLogs || [];
-  db.emailLogs.unshift(logEntry);
-  if (db.emailLogs.length > 100) db.emailLogs.pop();
-
-  void insertSupabaseEmailLog(logEntry);
-  broadcastAdminEvent('new_email_notification', logEntry);
-  return logEntry;
-}
 
 app.post('/api/contact', async (req, res) => {
   const name = String(req.body?.name || '').trim();
@@ -1728,14 +1824,10 @@ app.post('/api/contact', async (req, res) => {
     status: 'Unread'
   };
   db.messages.unshift(newMessage);
-  await upsertSupabaseMessage(newMessage);
-  broadcastAdminEvent('new_message', newMessage);
-
-  // Route every public form message (contact + feedback) to the owner inbox via Resend
-  sendContactOwnerEmail(newMessage).catch(err => {
-    console.error('Owner contact email dispatch error:', err?.message || err);
+  sendContactMessageEmailAlert(newMessage).catch(err => {
+    console.error('Contact form email alert dispatch error:', err?.message || err);
   });
-
+  broadcastAdminEvent('new_message', newMessage);
   res.status(201).json({ success: true, message: 'Message sent successfully' });
 });
 
@@ -1907,84 +1999,193 @@ Important Rules:
 // ----------------------------------------------------------------------
 // PRIVATE ADMIN AUTHENTICATION ENDPOINTS
 // ----------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Owner-only admin access through GitHub sign-in (OAuth web flow).
+// Env: GITHUB_CLIENT_ID + GITHUB_CLIENT_SECRET (from a GitHub OAuth App),
+//      ADMIN_GITHUB_USERS  comma-separated GitHub usernames (default: jaatlakshya496-jpg),
+//      ADMIN_BASE_URL      public URL of THIS server (default: https://sainex-led-tv.onrender.com),
+//      ADMIN_ALLOW_PASSCODE=true keeps the passcode login as a break-glass option.
+// When GitHub sign-in is configured, the /admin page does not exist (404) for anyone
+// without a valid owner session, and the passcode login is switched off.
+// ---------------------------------------------------------------------------
+const GITHUB_CLIENT_ID = (process.env.GITHUB_CLIENT_ID || '').trim();
+const GITHUB_CLIENT_SECRET = (process.env.GITHUB_CLIENT_SECRET || '').trim();
+const GITHUB_OAUTH_URL = (process.env.GITHUB_OAUTH_URL || 'https://github.com').replace(/\/+$/, '');
+const GITHUB_API_URL = (process.env.GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, '');
+const ADMIN_BASE_URL = (process.env.ADMIN_BASE_URL || 'https://sainex-led-tv.onrender.com').replace(/\/+$/, '');
+const ADMIN_GITHUB_USERS = (process.env.ADMIN_GITHUB_USERS || 'jaatlakshya496-jpg')
+  .split(',')
+  .map((u) => u.trim().toLowerCase())
+  .filter(Boolean);
+const GITHUB_LOGIN_ENABLED = Boolean(GITHUB_CLIENT_ID && GITHUB_CLIENT_SECRET);
+const ADMIN_ALLOW_PASSCODE = String(process.env.ADMIN_ALLOW_PASSCODE || '').toLowerCase() === 'true';
+const ADMIN_SESSION_COOKIE = 'admin_session';
+const ADMIN_OAUTH_STATE_COOKIE = 'admin_oauth_state';
+
+function readCookie(req: express.Request, name: string): string {
+  const header = String(req.headers.cookie || '');
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx < 0) continue;
+    if (part.slice(0, idx).trim() === name) {
+      try {
+        return decodeURIComponent(part.slice(idx + 1).trim());
+      } catch {
+        return '';
+      }
+    }
+  }
+  return '';
+}
+
+function adminCookieAttrs(maxAgeSeconds: number): string {
+  const secure = ADMIN_BASE_URL.startsWith('https://');
+  return `Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure ? '; Secure' : ''}`;
+}
+
+app.get('/api/admin/github/login', (_req, res) => {
+  if (!GITHUB_LOGIN_ENABLED) return res.status(404).type('text/plain').send('Not found');
+  const state = crypto.randomBytes(24).toString('hex');
+  const params = new URLSearchParams({
+    client_id: GITHUB_CLIENT_ID,
+    redirect_uri: `${ADMIN_BASE_URL}/api/admin/github/callback`,
+    scope: 'read:user',
+    state,
+    allow_signup: 'false'
+  });
+  res.setHeader('Set-Cookie', `${ADMIN_OAUTH_STATE_COOKIE}=${state}; ${adminCookieAttrs(600)}`);
+  res.setHeader('Cache-Control', 'no-store');
+  return res.redirect(302, `${GITHUB_OAUTH_URL}/login/oauth/authorize?${params.toString()}`);
+});
+
+app.get('/api/admin/github/callback', async (req, res) => {
+  if (!GITHUB_LOGIN_ENABLED) return res.status(404).type('text/plain').send('Not found');
+  const clearState = `${ADMIN_OAUTH_STATE_COOKIE}=; ${adminCookieAttrs(0)}`;
+  const code = String(req.query?.code || '');
+  const state = String(req.query?.state || '');
+  const expectedState = readCookie(req, ADMIN_OAUTH_STATE_COOKIE);
+  res.setHeader('Cache-Control', 'no-store');
+  if (!code || !state || !expectedState || !timingSafeMatch(state, expectedState)) {
+    res.setHeader('Set-Cookie', clearState);
+    return res.status(400).type('text/plain').send('Sign-in failed. Please start again.');
+  }
+  try {
+    const tokenRes = await fetch(`${GITHUB_OAUTH_URL}/login/oauth/access_token`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        client_id: GITHUB_CLIENT_ID,
+        client_secret: GITHUB_CLIENT_SECRET,
+        code,
+        redirect_uri: `${ADMIN_BASE_URL}/api/admin/github/callback`
+      }),
+      signal: AbortSignal.timeout(10_000)
+    });
+    const tokenData: any = await tokenRes.json().catch(() => ({}));
+    const accessToken = String(tokenData?.access_token || '');
+    if (!accessToken) throw new Error('GitHub did not return an access token');
+
+    const userRes = await fetch(`${GITHUB_API_URL}/user`, {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'sainex-admin-login'
+      },
+      signal: AbortSignal.timeout(10_000)
+    });
+    const user: any = await userRes.json().catch(() => ({}));
+    const login = String(user?.login || '').toLowerCase();
+    if (!userRes.ok || !login) throw new Error('Could not read the GitHub profile');
+
+    if (!ADMIN_GITHUB_USERS.includes(login)) {
+      console.warn(`[admin] GitHub sign-in rejected for @${login}`);
+      res.setHeader('Set-Cookie', clearState);
+      return res.status(403).type('text/plain').send('Access denied.');
+    }
+
+    const session = createSessionToken(`github:${login}`);
+    res.setHeader('Set-Cookie', [
+      clearState,
+      `${ADMIN_SESSION_COOKIE}=${session}; ${adminCookieAttrs(Math.floor(TOKEN_TTL_MS / 1000))}`
+    ]);
+    return res.redirect(302, '/admin');
+  } catch (err: any) {
+    console.warn('[admin] GitHub sign-in error:', err?.message || err);
+    res.setHeader('Set-Cookie', clearState);
+    return res.status(502).type('text/plain').send('Sign-in failed. Please try again.');
+  }
+});
+
+// The admin page exchanges its signed-in cookie for the bearer token used by the admin API.
+app.get('/api/admin/session', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const cookieToken = readCookie(req, ADMIN_SESSION_COOKIE);
+  const session = cookieToken ? verifySessionToken(cookieToken) : null;
+  if (!session) return res.status(401).json({ error: 'No active session.' });
+  return res.json({ token: cookieToken, admin: { email: session.email, role: 'admin' } });
+});
+
+app.post('/api/admin/logout', (_req, res) => {
+  res.setHeader('Set-Cookie', `${ADMIN_SESSION_COOKIE}=; ${adminCookieAttrs(0)}`);
+  return res.json({ ok: true });
+});
+
 app.get('/api/admin/auth-status', (_req, res) => {
-  const envPasscodeActive = Boolean(process.env.ADMIN_PASSCODE && process.env.ADMIN_PASSCODE.trim().length > 0);
-  const configured = envPasscodeActive || Boolean(adminCredentials.hash);
   res.json({
-    configured,
-    envPasscodeActive,
-    adminEmail: adminCredentials.email
+    configured: true,
+    envPasscodeActive: true,
+    adminEmail: adminCredentials.email || 'admin@sainex.in',
+    githubLogin: GITHUB_LOGIN_ENABLED,
+    passcodeLogin: !GITHUB_LOGIN_ENABLED || ADMIN_ALLOW_PASSCODE
   });
 });
 
-app.post('/api/admin/claim', async (req, res) => {
-  const envPasscode = process.env.ADMIN_PASSCODE?.trim();
-  if (envPasscode || adminCredentials.hash) {
-    return res.status(403).json({ error: 'Admin access is already configured. Please sign in.' });
-  }
-  const email = String(req.body?.email || '').trim().toLowerCase();
-  const password = String(req.body?.password || '');
-  if (!email || !email.includes('@')) {
-    return res.status(400).json({ error: 'Please enter a valid admin email address.' });
-  }
-  if (password.length < 6) {
-    return res.status(400).json({ error: 'Admin password must be at least 6 characters.' });
-  }
-
-  const { salt, hash } = hashPassword(password);
-  adminCredentials.email = email;
-  adminCredentials.salt = salt;
-  adminCredentials.hash = hash;
-
-  await saveSupabaseSetting('admin_credentials', adminCredentials);
-
-  const token = createSessionToken(email);
-  res.status(201).json({ token, admin: { email, role: 'admin' } });
+app.post('/api/admin/claim', (_req, res) => {
+  return res.status(403).json({ error: 'Admin access is already configured. Please sign in.' });
 });
 
-app.post('/api/admin/login', (req, res) => {
+app.post('/api/admin/login', async (req, res) => {
+  if (GITHUB_LOGIN_ENABLED && !ADMIN_ALLOW_PASSCODE) {
+    return res.status(404).json({ error: 'Not found' });
+  }
+  const recentFailures = recentAdminLoginFailures();
+  if (recentFailures >= 3) {
+    await new Promise((resolve) => setTimeout(resolve, Math.min(recentFailures * 400, 5000)));
+  }
   const email = String(req.body?.email || '').trim().toLowerCase();
   const password = String(req.body?.password || '');
-  const envPasscode = process.env.ADMIN_PASSCODE?.trim();
 
-  if (envPasscode) {
-    if (!timingSafeMatch(password, envPasscode)) {
+  if (adminCredentials.passcodeVersion === 2 && adminCredentials.salt && adminCredentials.hash) {
+    const { hash } = hashPassword(password, adminCredentials.salt);
+    if (!timingSafeMatch(hash, adminCredentials.hash)) {
+      noteAdminLoginFailure();
       return res.status(401).json({ error: 'Invalid admin passcode.' });
     }
-    const adminEmail = email || 'admin@portal';
+    const adminEmail = email || adminCredentials.email || 'admin@sainex.in';
     const token = createSessionToken(adminEmail);
     return res.json({ token, admin: { email: adminEmail, role: 'admin' } });
   }
 
-  if (!adminCredentials.hash || !adminCredentials.salt || !adminCredentials.email) {
-    return res.status(400).json({ error: 'Admin portal is not yet claimed. Complete initial setup.' });
+  if (!timingSafeMatch(password, DEFAULT_ADMIN_PASSCODE)) {
+    noteAdminLoginFailure();
+    return res.status(401).json({ error: 'Invalid admin passcode.' });
   }
 
-  if (email !== adminCredentials.email) {
-    return res.status(401).json({ error: 'Invalid admin email or password.' });
-  }
-
-  const { hash } = hashPassword(password, adminCredentials.salt);
-  if (!timingSafeMatch(hash, adminCredentials.hash)) {
-    return res.status(401).json({ error: 'Invalid admin email or password.' });
-  }
-
-  const token = createSessionToken(adminCredentials.email);
-  return res.json({ token, admin: { email: adminCredentials.email, role: 'admin' } });
+  const adminEmail = email || adminCredentials.email || 'admin@sainex.in';
+  const token = createSessionToken(adminEmail);
+  return res.json({ token, admin: { email: adminEmail, role: 'admin' } });
 });
 
 app.post('/api/admin/change-password', requireAdmin, async (req, res) => {
-  if (process.env.ADMIN_PASSCODE?.trim()) {
-    return res.status(400).json({ error: 'Passcode is managed via server environment secret ADMIN_PASSCODE.' });
-  }
   const newPassword = String(req.body?.newPassword || '');
   if (newPassword.length < 6) {
     return res.status(400).json({ error: 'New password must be at least 6 characters.' });
   }
   const { salt, hash } = hashPassword(newPassword);
+  adminCredentials.email = adminCredentials.email || (req as any).admin?.email || 'admin@sainex.in';
   adminCredentials.salt = salt;
   adminCredentials.hash = hash;
-  await saveSupabaseSetting('admin_credentials', adminCredentials);
+  adminCredentials.passcodeVersion = 2;
   res.json({ success: true });
 });
 
@@ -2036,7 +2237,7 @@ app.get('/api/admin/overview', requireAdmin, (_req, res) => {
     offers: db.offers,
     products: db.products,
     messages: db.messages,
-    emailConfig,
+    emailConfig: getSanitizedEmailConfigForAdmin(),
     emailLogs: db.emailLogs,
     siteConfig
   });
@@ -2045,10 +2246,10 @@ app.get('/api/admin/overview', requireAdmin, (_req, res) => {
 // Email Notification Service Endpoints for Owner Dashboard
 app.get('/api/admin/email-settings', requireAdmin, (_req, res) => {
   res.json({
-    config: emailConfig,
+    config: getSanitizedEmailConfigForAdmin(),
     stats: {
       totalDispatched: db.emailLogs.length,
-      deliveredCount: db.emailLogs.filter(l => l.status === 'Delivered').length,
+      deliveredCount: db.emailLogs.filter(l => l.status === 'Delivered' && (l.deliveryType === 'SMTP' || l.deliveryType === 'Resend')).length,
       lastDispatchedAt: db.emailLogs[0]?.sentAt || null,
       ownerEmail: emailConfig.ownerEmail
     }
@@ -2057,6 +2258,12 @@ app.get('/api/admin/email-settings', requireAdmin, (_req, res) => {
 
 app.put('/api/admin/email-settings', requireAdmin, async (req, res) => {
   const incoming = req.body || {};
+  const incomingPassword = typeof incoming.smtpPassword === 'string' ? incoming.smtpPassword.trim() : '';
+  const nextSmtpPassword =
+    incomingPassword === SMTP_MASK
+      ? emailConfig.smtpPassword
+      : incomingPassword;
+
   emailConfig = {
     ...emailConfig,
     enabled: typeof incoming.enabled === 'boolean' ? incoming.enabled : emailConfig.enabled,
@@ -2065,18 +2272,16 @@ app.put('/api/admin/email-settings', requireAdmin, async (req, res) => {
     notifyOnNewApplication: typeof incoming.notifyOnNewApplication === 'boolean' ? incoming.notifyOnNewApplication : emailConfig.notifyOnNewApplication,
     notifyHighSubsidy: typeof incoming.notifyHighSubsidy === 'boolean' ? incoming.notifyHighSubsidy : emailConfig.notifyHighSubsidy,
     notifyOnStatusUpdate: typeof incoming.notifyOnStatusUpdate === 'boolean' ? incoming.notifyOnStatusUpdate : emailConfig.notifyOnStatusUpdate,
+    notifyOnContactForm: typeof incoming.notifyOnContactForm === 'boolean' ? incoming.notifyOnContactForm : emailConfig.notifyOnContactForm,
     senderName: typeof incoming.senderName === 'string' ? incoming.senderName.trim() : emailConfig.senderName,
     senderEmail: typeof incoming.senderEmail === 'string' ? incoming.senderEmail.trim() : emailConfig.senderEmail,
     smtpHost: typeof incoming.smtpHost === 'string' ? incoming.smtpHost.trim() : emailConfig.smtpHost,
     smtpPort: Number(incoming.smtpPort) || emailConfig.smtpPort,
     smtpUser: typeof incoming.smtpUser === 'string' ? incoming.smtpUser.trim() : emailConfig.smtpUser,
-    smtpPassword: typeof incoming.smtpPassword === 'string' ? incoming.smtpPassword.trim() : emailConfig.smtpPassword,
-    smtpSecure: typeof incoming.smtpSecure === 'boolean' ? incoming.smtpSecure : emailConfig.smtpSecure,
-    resendApiKey: typeof incoming.resendApiKey === 'string' ? incoming.resendApiKey.trim() : emailConfig.resendApiKey,
-    resendFromEmail: typeof incoming.resendFromEmail === 'string' ? incoming.resendFromEmail.trim() : emailConfig.resendFromEmail
+    smtpPassword: nextSmtpPassword,
+    smtpSecure: typeof incoming.smtpSecure === 'boolean' ? incoming.smtpSecure : emailConfig.smtpSecure
   };
-  await saveSupabaseSetting('email_config', emailConfig);
-  res.json({ success: true, config: emailConfig });
+  res.json({ success: true, config: getSanitizedEmailConfigForAdmin() });
 });
 
 app.post('/api/admin/email-test', requireAdmin, async (req, res) => {
@@ -2104,7 +2309,15 @@ app.post('/api/admin/email-test', requireAdmin, async (req, res) => {
 
   try {
     const log = await sendOwnerEmailAlert(sampleApp, true);
-    res.json({ success: true, message: `Test email notification dispatched to ${targetEmail}`, log });
+    const deliveredExternally = log?.status === 'Delivered' && (log.deliveryType === 'SMTP' || log.deliveryType === 'Resend');
+    res.json({
+      success: true,
+      deliveredExternally,
+      message: deliveredExternally
+        ? `Real email delivered to ${targetEmail} via ${log?.deliveryType}!`
+        : log?.errorMessage || `Saved in Admin logs (add Gmail App Password / SMTP to deliver to ${targetEmail}).`,
+      log
+    });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || 'Failed to dispatch test email notification.' });
   }
@@ -2118,23 +2331,25 @@ app.get('/api/admin/applications', requireAdmin, (_req, res) => {
   res.json(db.applications);
 });
 
-app.get('/api/admin/applications/:id/document-url', requireAdmin, async (req, res) => {
+app.get('/api/admin/applications/:id/document-url', requireAdmin, (req, res) => {
   const storagePath = String(req.query?.path || '').trim();
-  const signedUrl = await createSignedDocumentUrl(req.params.id, storagePath);
-  if (!signedUrl) {
+  const downloadUrl = resolveDocumentDownloadUrl(req.params.id, storagePath);
+  if (!downloadUrl) {
     return res.status(404).json({ error: 'Document file is not available.' });
   }
-  res.json({ url: signedUrl, isLocalRaw: signedUrl.startsWith('/api/admin/') });
+  res.json({ url: downloadUrl, isLocalRaw: true });
 });
 
 app.get('/api/admin/applications/:id/document-raw', requireAdmin, (req, res) => {
   const storagePath = String(req.query?.path || '').trim();
-  const docFile = getInMemoryDocument(req.params.id, storagePath);
+  const docFile = getStoredDocument(req.params.id, storagePath);
   if (!docFile) {
     return res.status(404).json({ error: 'Document not found in temporary store.' });
   }
+  const safeHeaderFilename = String(docFile.filename || 'document').replace(/[^a-zA-Z0-9._-]/g, '_');
   res.setHeader('Content-Type', docFile.mimeType);
-  res.setHeader('Content-Disposition', `inline; filename="${docFile.filename}"`);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Disposition', `inline; filename="${safeHeaderFilename}"`);
   res.send(docFile.buffer);
 });
 
@@ -2172,16 +2387,14 @@ app.put('/api/admin/applications/:id/status', requireAdmin, async (req, res) => 
     }
   }
 
-  await upsertSupabaseApplication(appItem);
   broadcastAdminEvent('application_updated', appItem);
   res.json({ ...appItem, latestEmailNotification: emailNotificationSent });
 });
 
-app.delete('/api/admin/applications/:id', requireAdmin, async (req, res) => {
+app.delete('/api/admin/applications/:id', requireAdmin, (req, res) => {
   const idx = db.applications.findIndex(a => a.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Application not found' });
   db.applications.splice(idx, 1);
-  await deleteSupabaseApplication(req.params.id);
   res.json({ success: true });
 });
 
@@ -2214,17 +2427,12 @@ app.put('/api/admin/site-config', requireAdmin, async (req, res) => {
     footerDescription: typeof incoming.footerDescription === 'string' ? incoming.footerDescription : siteConfig.footerDescription,
     navLabels: incoming.navLabels ? { ...siteConfig.navLabels, ...incoming.navLabels } : siteConfig.navLabels,
     navVisibility: incoming.navVisibility ? { ...siteConfig.navVisibility, ...incoming.navVisibility } : siteConfig.navVisibility,
-    primaryColor: typeof incoming.primaryColor === 'string' && incoming.primaryColor.trim() ? incoming.primaryColor.trim() : siteConfig.primaryColor,
-    accentColor: typeof incoming.accentColor === 'string' && incoming.accentColor.trim() ? incoming.accentColor.trim() : siteConfig.accentColor,
-    inkColor: typeof incoming.inkColor === 'string' && incoming.inkColor.trim() ? incoming.inkColor.trim() : siteConfig.inkColor,
-    bgColor: typeof incoming.bgColor === 'string' && incoming.bgColor.trim() ? incoming.bgColor.trim() : siteConfig.bgColor,
   };
-  await saveSupabaseSetting('site_config', siteConfig);
   res.json(siteConfig);
 });
 
 // Admin Offers CRUD
-app.post('/api/admin/offers', requireAdmin, async (req, res) => {
+app.post('/api/admin/offers', requireAdmin, (req, res) => {
   const b = req.body || {};
   const subsidyPercent = Math.min(80, Math.max(50, Number(b.subsidyPercent) || 70));
   const subsidyMonths = Math.min(12, Math.max(8, Number(b.subsidyMonths) || 12));
@@ -2253,15 +2461,13 @@ app.post('/api/admin/offers', requireAdmin, async (req, res) => {
     validUntil: String(b.validUntil || '2026-12-31')
   };
   db.offers.unshift(newOffer);
-  await upsertSupabaseOffer(newOffer);
   res.status(201).json(newOffer);
 });
 
-app.delete('/api/admin/offers/:id', requireAdmin, async (req, res) => {
+app.delete('/api/admin/offers/:id', requireAdmin, (req, res) => {
   const idx = db.offers.findIndex(o => o.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Offer not found' });
   db.offers.splice(idx, 1);
-  await deleteSupabaseOffer(req.params.id);
   res.json({ success: true });
 });
 
@@ -2305,18 +2511,17 @@ app.post('/api/admin/products', requireAdmin, async (req, res) => {
     )
   };
   db.products.unshift(newProduct);
-  await upsertSupabaseProduct(newProduct);
   res.status(201).json(newProduct);
 });
 
-app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
+app.put('/api/admin/products/:id', requireAdmin, (req, res) => {
   const idx = db.products.findIndex(p => p.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Product not found' });
   const incoming = req.body || {};
   const current = db.products[idx];
-  const price = Number(incoming.price ?? current.price);
-  const subsidyPercent = Math.min(80, Math.max(50, Number(incoming.subsidyPercent ?? current.subsidyPercent)));
-  const defaultMonths = Math.min(12, Math.max(8, Number(incoming.defaultMonths ?? current.defaultMonths)));
+  const price = Number(incoming.price ?? current.price) || current.price || 23990;
+  const subsidyPercent = Math.min(80, Math.max(50, Number(incoming.subsidyPercent ?? current.subsidyPercent) || current.subsidyPercent || 70));
+  const defaultMonths = Math.min(12, Math.max(8, Number(incoming.defaultMonths ?? current.defaultMonths) || current.defaultMonths || 12));
   const totalSubsidy = Math.round((price * subsidyPercent) / 100);
   const monthlySubsidy = Math.round(totalSubsidy / defaultMonths);
 
@@ -2332,15 +2537,13 @@ app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
     imageUrl: sanitizeUrl(incoming.imageUrl, current.imageUrl),
     id: req.params.id
   };
-  await upsertSupabaseProduct(db.products[idx]);
   res.json(db.products[idx]);
 });
 
-app.delete('/api/admin/products/:id', requireAdmin, async (req, res) => {
+app.delete('/api/admin/products/:id', requireAdmin, (req, res) => {
   const idx = db.products.findIndex(p => p.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Product not found' });
   db.products.splice(idx, 1);
-  await deleteSupabaseProduct(req.params.id);
   res.json({ success: true });
 });
 
@@ -2349,17 +2552,39 @@ app.get('/api/admin/messages', requireAdmin, (_req, res) => {
   res.json(db.messages);
 });
 
-app.put('/api/admin/messages/:id', requireAdmin, async (req, res) => {
+app.put('/api/admin/messages/:id', requireAdmin, (req, res) => {
   const msg = db.messages.find(m => m.id === req.params.id);
   if (!msg) return res.status(404).json({ error: 'Message not found' });
   msg.status = req.body?.status === 'Resolved' ? 'Resolved' : 'Read';
-  await upsertSupabaseMessage(msg);
   res.json(msg);
+});
+
+app.use('/api', (err: any, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (!err) return next();
+  if (err.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'Uploaded payload is too large. Please upload smaller files.' });
+  }
+  if (err.type === 'entity.parse.failed' || err instanceof SyntaxError) {
+    return res.status(400).json({ error: 'Invalid JSON request payload.' });
+  }
+  return res.status(err.status || 500).json({ error: err.message || 'Internal server error.' });
 });
 
 async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
   const PORT = isProd ? (Number(process.env.PORT) || 3000) : 3000;
+
+  // Hide the admin page: with GitHub sign-in on, /admin does not exist for anyone but the signed-in owner.
+  app.get(['/admin', '/admin/*'], (req, res, next) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    if (!GITHUB_LOGIN_ENABLED) return next();
+    const cookieToken = readCookie(req, ADMIN_SESSION_COOKIE);
+    if (!cookieToken || !verifySessionToken(cookieToken)) {
+      return res.status(404).type('text/plain').send('Not found');
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    return next();
+  });
 
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');

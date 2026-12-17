@@ -6,9 +6,19 @@ import {
   Repeat, Gift, ChevronLeft, Calculator, Lock, Star, Quote, ThumbsUp, Award, Download, MessageCircle, Share2,
   Users, Copy, Link2, LogIn, LogOut, UserPlus
 } from 'lucide-react';
+import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import AdminPortal from './components/AdminPortal';
 import AiAssistantWidget from './components/AiAssistantWidget';
 import ReferralLeaderboard from './components/ReferralLeaderboard';
+import {
+  auth,
+  signInWithGooglePopup,
+  signOutFirebaseUser,
+  syncFirebaseUserProfile,
+  saveApplicationToFirestore,
+  fetchMyFirestoreApplications,
+  saveEnquiryToFirestore,
+} from './firebase';
 
 const ALL_TV_SIZES = [
   'All',
@@ -48,7 +58,8 @@ const HARYANA_DISTRICT_OFFERS: Record<string, { eta: string; localOffer: string 
   Bhiwani: { eta: '48-Hour District Hub Delivery', localOffer: 'Free Doorstep Document Pickup & Setup' },
   Yamunanagar: { eta: '24-48 Hour Regional Dispatch', localOffer: 'Free Surge Guard + Priority Installation' },
   Rewari: { eta: '24-Hour Hub Dispatch', localOffer: 'Extra ₹1,000 Exchange + Free Wall-Mount' },
-  Jhajjar: { eta: '24-Hour Hub Dispatch', localOffer: 'Priority Subsidy Approval + Free Setup' }
+  Jhajjar: { eta: '24-Hour Hub Dispatch', localOffer: 'Priority Subsidy Approval + Free Setup' },
+  Kaithal: { eta: '24-48 Hour Regional Dispatch', localOffer: 'Extra ₹1,200 Exchange Bonus + Free Wall-Mount' }
 };
 
 const HARYANA_DISTRICTS = Object.keys(HARYANA_DISTRICT_OFFERS);
@@ -123,17 +134,12 @@ const DEFAULT_SITE_CONFIG = {
     apply: true,
     track: true,
     contact: true
-  },
-  primaryColor: '#0757D5',
-  accentColor: '#00A6E8',
-  inkColor: '#071B3A',
-  bgColor: '#F4F8FF'
+  }
 };
 
 function isAdminLocation(): boolean {
   const path = window.location.pathname.toLowerCase();
-  const hash = window.location.hash.toLowerCase();
-  return path === '/admin' || path === '/admin/' || hash === '#/admin';
+  return path === '/admin' || path === '/admin/';
 }
 
 async function copyTextSafe(text: string): Promise<boolean> {
@@ -176,6 +182,8 @@ export default function App() {
   });
 
   const [applyPrefill, setApplyPrefill] = useState<ApplyNavigationOptions>({});
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  const [authReady, setAuthReady] = useState(false);
   const [customerSession, setCustomerSession] = useState<{
     token: string;
     user: { id: string; email: string; fullName?: string };
@@ -202,9 +210,36 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      setFirebaseUser(user);
+      if (user) {
+        try {
+          await syncFirebaseUserProfile(user);
+          const idToken = await user.getIdToken();
+          setCustomerSession({
+            token: idToken,
+            user: {
+              id: user.uid,
+              email: user.email || '',
+              fullName: user.displayName || user.email?.split('@')[0] || 'Sainex Customer',
+            },
+          });
+        } catch (err) {
+          console.error('Firebase user sync warning:', err);
+        }
+      } else {
+        setCustomerSession(null);
+      }
+      setAuthReady(true);
+    });
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
     fetch('/api/public-summary')
-      .then(res => res.json())
+      .then(res => (res.ok ? res.json() : null))
       .then(data => {
+        if (!data) return;
         if (data.siteConfig) setSiteConfig(data.siteConfig);
         if (Array.isArray(data.offers)) setOffers(data.offers);
         if (Array.isArray(data.products)) setProducts(data.products);
@@ -222,43 +257,21 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const openAdminPortal = () => {
-    window.history.pushState({}, '', '/admin');
-    setIsAdminRoute(true);
-    setMobileMenuOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
   // Private Owner-Only Admin Portal (accessed strictly via /admin or #/admin)
   if (isAdminRoute) {
     return (
-      <div
-        className="min-h-screen font-sans"
-        style={
-          {
-            backgroundColor: 'var(--sainex-bg)',
-            color: 'var(--sainex-ink)',
-            '--sainex-primary': siteConfig?.primaryColor || '#0757D5',
-            '--sainex-accent': siteConfig?.accentColor || '#00A6E8',
-            '--sainex-ink': siteConfig?.inkColor || '#071B3A',
-            '--sainex-bg': siteConfig?.bgColor || '#F4F8FF',
-            '--sainex-soft': '#0B2D66',
-          } as React.CSSProperties
-        }
-      >
-        <AdminPortal
-          onExitToPublic={() => {
-            window.history.pushState({}, '', '/');
-            setIsAdminRoute(false);
-            setCurrentRoute('home');
-          }}
-          onSiteConfigUpdated={(updated) => setSiteConfig(updated)}
-          onCatalogUpdated={(nextOffers, nextProducts) => {
-            setOffers(nextOffers);
-            setProducts(nextProducts);
-          }}
-        />
-      </div>
+      <AdminPortal
+        onExitToPublic={() => {
+          window.history.pushState({}, '', '/');
+          setIsAdminRoute(false);
+          setCurrentRoute('home');
+        }}
+        onSiteConfigUpdated={(updated) => setSiteConfig(updated)}
+        onCatalogUpdated={(nextOffers, nextProducts) => {
+          setOffers(nextOffers);
+          setProducts(nextProducts);
+        }}
+      />
     );
   }
 
@@ -276,23 +289,10 @@ export default function App() {
   const navItems = rawNavItems.filter(item => item.visible);
 
   return (
-    <div
-      className="min-h-screen font-sans flex flex-col selection:bg-[var(--sainex-accent)] selection:text-white"
-      style={
-        {
-          backgroundColor: 'var(--sainex-bg)',
-          color: 'var(--sainex-ink)',
-          '--sainex-primary': siteConfig?.primaryColor || '#0757D5',
-          '--sainex-accent': siteConfig?.accentColor || '#00A6E8',
-          '--sainex-ink': siteConfig?.inkColor || '#071B3A',
-          '--sainex-bg': siteConfig?.bgColor || '#F4F8FF',
-          '--sainex-soft': '#0B2D66',
-        } as React.CSSProperties
-      }
-    >
+    <div className="min-h-screen bg-[#F4F8FF] text-[#071B3A] font-sans flex flex-col selection:bg-[#00A6E8] selection:text-white">
       {/* Top Promotional Banner */}
       {siteConfig.topBannerEnabled && (
-        <div className="bg-gradient-to-r from-[var(--sainex-ink)] via-[var(--sainex-soft)] to-[var(--sainex-ink)] text-white text-xs sm:text-sm py-2.5 px-4 text-center font-bold border-b border-blue-800/60">
+        <div className="bg-gradient-to-r from-[#071B3A] via-[#0B2D66] to-[#071B3A] text-white text-xs sm:text-sm py-2.5 px-4 text-center font-bold border-b border-blue-800/60">
           <span>{siteConfig.topBannerText}</span>
         </div>
       )}
@@ -310,8 +310,8 @@ export default function App() {
                 className="w-12 h-12 rounded-xl object-cover shadow-md border border-blue-200 shrink-0"
               />
               <div>
-                <span className="text-xl font-black tracking-tight text-[var(--sainex-ink)]">{siteConfig.brandName}</span>
-                <span className="block text-xs font-semibold text-[var(--sainex-primary)] tracking-wider uppercase">{siteConfig.brandSub}</span>
+                <span className="text-xl font-black tracking-tight text-[#071B3A]">{siteConfig.brandName}</span>
+                <span className="block text-xs font-semibold text-[#0757D5] tracking-wider uppercase">{siteConfig.brandSub}</span>
               </div>
             </div>
 
@@ -321,7 +321,7 @@ export default function App() {
                 <button
                   key={item.key}
                   onClick={() => navigateTo(item.key)}
-                  className={`hover:text-[var(--sainex-primary)] transition whitespace-nowrap ${currentRoute === item.key ? 'text-[var(--sainex-primary)] border-b-2 border-[var(--sainex-primary)] pb-1 font-bold' : ''}`}>
+                  className={`hover:text-[#0757D5] transition whitespace-nowrap ${currentRoute === item.key ? 'text-[#0757D5] border-b-2 border-[#0757D5] pb-1 font-bold' : ''}`}>
                   {item.label}
                 </button>
               ))}
@@ -331,7 +331,7 @@ export default function App() {
             <div className="hidden md:flex items-center space-x-3">
               <button
                 onClick={() => navigateTo('apply')}
-                className="bg-gradient-to-r from-[var(--sainex-primary)] to-[var(--sainex-accent)] text-white px-5 py-2.5 rounded-xl font-bold shadow-md hover:shadow-lg transition flex items-center space-x-2 text-sm">
+                className="bg-gradient-to-r from-[#0757D5] to-[#00A6E8] text-white px-5 py-2.5 rounded-xl font-bold shadow-md hover:shadow-lg transition flex items-center space-x-2 text-sm">
                 <span>Claim 80% Subsidy</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
@@ -355,13 +355,13 @@ export default function App() {
               <button
                 key={item.key}
                 onClick={() => navigateTo(item.key)}
-                className={`block w-full text-left py-2 font-semibold ${currentRoute === item.key ? 'text-[var(--sainex-primary)]' : 'text-slate-700 hover:text-[var(--sainex-primary)]'}`}>
+                className={`block w-full text-left py-2 font-semibold ${currentRoute === item.key ? 'text-[#0757D5]' : 'text-slate-700 hover:text-[#0757D5]'}`}>
                 {item.label}
               </button>
             ))}
             <button
               onClick={() => navigateTo('apply')}
-              className="w-full bg-[var(--sainex-primary)] text-white font-bold py-3 rounded-xl shadow mt-2">
+              className="w-full bg-[#0757D5] text-white font-bold py-3 rounded-xl shadow mt-2">
               Claim 50%–80% Subsidy Now
             </button>
           </div>
@@ -382,6 +382,7 @@ export default function App() {
             prefill={applyPrefill}
             initialReferralCode={incomingReferralCode}
             customerUser={customerSession?.user}
+            firebaseUser={firebaseUser}
             onApplicationCreated={(createdApp) => {
               if (createdApp?.id) {
                 setActiveApplicantId(createdApp.id);
@@ -411,6 +412,8 @@ export default function App() {
             navigateTo={navigateTo}
             onProfileLoaded={(id) => setActiveApplicantId(id)}
             customerSession={customerSession}
+            firebaseUser={firebaseUser}
+            authReady={authReady}
             onCustomerAuthSuccess={(session) => setCustomerSession(session)}
             onCustomerLogout={() => {
               setCustomerSession(null);
@@ -418,13 +421,19 @@ export default function App() {
             }}
           />
         )}
-        {currentRoute === 'contact' && <ContactPage siteConfig={siteConfig} onOpenLiveChat={() => setAiChatOpenTrigger(prev => prev + 1)} />}
+        {currentRoute === 'contact' && (
+          <ContactPage
+            siteConfig={siteConfig}
+            firebaseUser={firebaseUser}
+            onOpenLiveChat={() => setAiChatOpenTrigger(prev => prev + 1)}
+          />
+        )}
         {currentRoute === 'privacy' && <PrivacyPage siteConfig={siteConfig} />}
         {currentRoute === 'terms' && <TermsPage siteConfig={siteConfig} />}
       </main>
 
       {/* Footer (No Admin Portal or Customer Portal links) */}
-      <footer className="bg-[var(--sainex-ink)] text-white pt-16 pb-12 border-t border-blue-900">
+      <footer className="bg-[#071B3A] text-white pt-16 pb-12 border-t border-blue-900">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 mb-12">
             <div className="lg:col-span-2 space-y-4">
@@ -446,7 +455,7 @@ export default function App() {
             </div>
 
             <div>
-              <h3 className="text-sm font-bold uppercase tracking-wider text-[var(--sainex-accent)] mb-4">Quick Links</h3>
+              <h3 className="text-sm font-bold uppercase tracking-wider text-[#00A6E8] mb-4">Quick Links</h3>
               <ul className="space-y-2.5 text-sm text-slate-300">
                 <li><button onClick={() => navigateTo('home')} className="hover:text-white transition">Home</button></li>
                 <li><button onClick={() => navigateTo('offers')} className="hover:text-white transition">50%–80% Subsidy & Offers</button></li>
@@ -456,7 +465,7 @@ export default function App() {
             </div>
 
             <div>
-              <h3 className="text-sm font-bold uppercase tracking-wider text-[var(--sainex-accent)] mb-4">Services & Support</h3>
+              <h3 className="text-sm font-bold uppercase tracking-wider text-[#00A6E8] mb-4">Services & Support</h3>
               <ul className="space-y-2.5 text-sm text-slate-300">
                 <li><button onClick={() => navigateTo('apply')} className="hover:text-white transition">Apply for Monthly Subsidy</button></li>
                 <li><button onClick={() => navigateTo('documents')} className="hover:text-white transition">Upload Documents</button></li>
@@ -467,7 +476,7 @@ export default function App() {
             </div>
 
             <div>
-              <h3 className="text-sm font-bold uppercase tracking-wider text-[var(--sainex-accent)] mb-4">Legal & Privacy</h3>
+              <h3 className="text-sm font-bold uppercase tracking-wider text-[#00A6E8] mb-4">Legal & Privacy</h3>
               <ul className="space-y-2.5 text-sm text-slate-300">
                 <li><button onClick={() => navigateTo('privacy')} className="hover:text-white transition">Privacy Policy</button></li>
                 <li><button onClick={() => navigateTo('terms')} className="hover:text-white transition">Terms & Conditions</button></li>
@@ -488,17 +497,6 @@ export default function App() {
               <button onClick={() => navigateTo('terms')} className="hover:text-white">Terms of Use</button>
               <button onClick={() => navigateTo('contact')} className="hover:text-white">Support</button>
             </div>
-          </div>
-
-          {/* Bottom-most Owner-Only Admin Portal Entry */}
-          <div className="border-t border-blue-900/40 mt-6 pt-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-            <span className="text-slate-500">Private Management Console • Secured with Owner Authentication</span>
-            <button
-              onClick={openAdminPortal}
-              className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl bg-slate-900/90 hover:bg-[var(--sainex-primary)] text-slate-200 hover:text-white border border-blue-800/70 font-bold transition shadow">
-              <Lock className="w-3.5 h-3.5 text-amber-400" />
-              <span>Admin Portal</span>
-            </button>
           </div>
         </div>
       </footer>
@@ -549,7 +547,7 @@ function HomePage({
   return (
     <div className="space-y-14 pb-16">
       {/* Hero Section */}
-      <section className="relative bg-gradient-to-r from-[var(--sainex-ink)] via-[var(--sainex-primary)] to-[var(--sainex-accent)] text-white overflow-hidden py-16 lg:py-24">
+      <section className="relative bg-gradient-to-r from-[#071B3A] via-[#0757D5] to-[#00A6E8] text-white overflow-hidden py-16 lg:py-24">
         <div className="absolute inset-0 opacity-15 bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:16px_16px]"></div>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
@@ -567,7 +565,7 @@ function HomePage({
               <div className="flex flex-wrap gap-4 pt-2">
                 <button
                   onClick={() => navigateTo('offers')}
-                  className="bg-amber-400 hover:bg-amber-300 text-[var(--sainex-ink)] font-black px-7 py-4 rounded-2xl shadow-xl hover:scale-105 transition flex items-center space-x-3 text-base sm:text-lg">
+                  className="bg-amber-400 hover:bg-amber-300 text-[#071B3A] font-black px-7 py-4 rounded-2xl shadow-xl hover:scale-105 transition flex items-center space-x-3 text-base sm:text-lg">
                   <span>{siteConfig.heroPrimaryBtn}</span>
                   <ArrowRight className="w-5 h-5" />
                 </button>
@@ -608,14 +606,14 @@ function HomePage({
                     alt="Smart LED TV"
                     className="rounded-2xl shadow-lg w-full object-cover h-72 sm:h-80"
                   />
-                  <div className="absolute top-8 right-8 bg-amber-400 text-[var(--sainex-ink)] font-black px-4 py-2 rounded-2xl shadow-xl text-xs sm:text-sm border-2 border-white">
+                  <div className="absolute top-8 right-8 bg-amber-400 text-[#071B3A] font-black px-4 py-2 rounded-2xl shadow-xl text-xs sm:text-sm border-2 border-white">
                     {siteConfig.heroCardBadge}
                   </div>
                   <div className="absolute top-8 left-8 bg-emerald-500 text-white font-black px-3 py-1.5 rounded-xl shadow-lg text-xs border border-white/50">
                     +₹15,000 EXCHANGE
                   </div>
-                  <div className="mt-4 p-4 bg-white/95 text-[var(--sainex-ink)] rounded-2xl shadow">
-                    <div className="flex items-center space-x-2 text-xs font-bold text-[var(--sainex-primary)] uppercase">
+                  <div className="mt-4 p-4 bg-white/95 text-[#071B3A] rounded-2xl shadow">
+                    <div className="flex items-center space-x-2 text-xs font-bold text-[#0757D5] uppercase">
                       <ShieldCheck className="w-4 h-4 text-emerald-600" />
                       <span>{siteConfig.heroCardTitle}</span>
                     </div>
@@ -649,7 +647,7 @@ function HomePage({
 
             <div
               onClick={() => navigateTo('eligibility')}
-              className="bg-gradient-to-br from-[var(--sainex-primary)] to-blue-700 text-white p-6 rounded-3xl shadow-xl border border-blue-400/30 cursor-pointer hover:-translate-y-1 transition group">
+              className="bg-gradient-to-br from-[#0757D5] to-blue-700 text-white p-6 rounded-3xl shadow-xl border border-blue-400/30 cursor-pointer hover:-translate-y-1 transition group">
               <div className="flex items-center justify-between">
                 <span className="bg-white/20 px-2.5 py-1 rounded-lg text-[11px] font-black uppercase">Monthly Plan</span>
                 <Calendar className="w-6 h-6 text-cyan-300 group-hover:scale-110 transition" />
@@ -679,7 +677,7 @@ function HomePage({
 
             <div
               onClick={() => navigateTo('products')}
-              className="bg-gradient-to-br from-[var(--sainex-ink)] to-slate-900 text-white p-6 rounded-3xl shadow-xl border border-slate-700 cursor-pointer hover:-translate-y-1 transition group">
+              className="bg-gradient-to-br from-[#071B3A] to-slate-900 text-white p-6 rounded-3xl shadow-xl border border-slate-700 cursor-pointer hover:-translate-y-1 transition group">
               <div className="flex items-center justify-between">
                 <span className="bg-cyan-500/20 text-cyan-300 px-2.5 py-1 rounded-lg text-[11px] font-black uppercase">Mega Catalog</span>
                 <Gift className="w-6 h-6 text-cyan-400 group-hover:scale-110 transition" />
@@ -701,32 +699,32 @@ function HomePage({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
             <div
               onClick={() => navigateTo('offers')}
-              className="bg-white p-8 rounded-3xl shadow-xl border border-blue-100 hover:border-[var(--sainex-primary)] transition group cursor-pointer flex items-center space-x-6">
-              <div className="w-16 h-16 rounded-2xl bg-blue-50 text-[var(--sainex-primary)] flex items-center justify-center group-hover:scale-110 transition shrink-0">
+              className="bg-white p-8 rounded-3xl shadow-xl border border-blue-100 hover:border-[#0757D5] transition group cursor-pointer flex items-center space-x-6">
+              <div className="w-16 h-16 rounded-2xl bg-blue-50 text-[#0757D5] flex items-center justify-center group-hover:scale-110 transition shrink-0">
                 <Tag className="w-8 h-8" />
               </div>
               <div className="flex-grow">
-                <div className="text-xs font-bold text-[var(--sainex-primary)] uppercase tracking-wider">50%–80% Subsidy + Discounts</div>
-                <h2 className="text-2xl font-black text-[var(--sainex-ink)] mt-1">Offers, Cashback & Exchange Deals</h2>
+                <div className="text-xs font-bold text-[#0757D5] uppercase tracking-wider">50%–80% Subsidy + Discounts</div>
+                <h2 className="text-2xl font-black text-[#071B3A] mt-1">Offers, Cashback & Exchange Deals</h2>
                 <p className="text-slate-600 text-sm mt-1">Explore {offers.length || 36}+ deals with 8–12 month subsidy payouts, UPI cashback & old TV exchange.</p>
               </div>
-              <div className="w-10 h-10 rounded-full bg-blue-50 text-[var(--sainex-primary)] flex items-center justify-center group-hover:bg-[var(--sainex-primary)] group-hover:text-white transition">
+              <div className="w-10 h-10 rounded-full bg-blue-50 text-[#0757D5] flex items-center justify-center group-hover:bg-[#0757D5] group-hover:text-white transition">
                 <ChevronRight className="w-5 h-5" />
               </div>
             </div>
 
             <div
               onClick={() => navigateTo('products')}
-              className="bg-white p-8 rounded-3xl shadow-xl border border-blue-100 hover:border-[var(--sainex-accent)] transition group cursor-pointer flex items-center space-x-6">
-              <div className="w-16 h-16 rounded-2xl bg-cyan-50 text-[var(--sainex-accent)] flex items-center justify-center group-hover:scale-110 transition shrink-0">
+              className="bg-white p-8 rounded-3xl shadow-xl border border-blue-100 hover:border-[#00A6E8] transition group cursor-pointer flex items-center space-x-6">
+              <div className="w-16 h-16 rounded-2xl bg-cyan-50 text-[#00A6E8] flex items-center justify-center group-hover:scale-110 transition shrink-0">
                 <Tv className="w-8 h-8" />
               </div>
               <div className="flex-grow">
-                <div className="text-xs font-bold text-[var(--sainex-accent)] uppercase tracking-wider">Complete {products.length || 108} TV Collection</div>
-                <h2 className="text-2xl font-black text-[var(--sainex-ink)] mt-1">All Inches LED, QLED & OLED TVs</h2>
+                <div className="text-xs font-bold text-[#00A6E8] uppercase tracking-wider">Complete {products.length || 108} TV Collection</div>
+                <h2 className="text-2xl font-black text-[#071B3A] mt-1">All Inches LED, QLED & OLED TVs</h2>
                 <p className="text-slate-600 text-sm mt-1">Browse 108+ models across 24", 32", 40", 43", 50", 55", 65", 75" & 85" screen sizes.</p>
               </div>
-              <div className="w-10 h-10 rounded-full bg-cyan-50 text-[var(--sainex-accent)] flex items-center justify-center group-hover:bg-[var(--sainex-accent)] group-hover:text-white transition">
+              <div className="w-10 h-10 rounded-full bg-cyan-50 text-[#00A6E8] flex items-center justify-center group-hover:bg-[#00A6E8] group-hover:text-white transition">
                 <ChevronRight className="w-5 h-5" />
               </div>
             </div>
@@ -739,23 +737,23 @@ function HomePage({
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6">
             <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-[var(--sainex-primary)]">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#0757D5]">
                 {products.length || 108} LED TVs • 50%–80% Monthly Subsidy + Exchange + Cashback
               </span>
-              <h2 className="text-3xl font-black text-[var(--sainex-ink)] mt-1">All Inch LED TV Models & Monthly Subsidy Plans</h2>
+              <h2 className="text-3xl font-black text-[#071B3A] mt-1">All Inch LED TV Models & Monthly Subsidy Plans</h2>
             </div>
 
             {/* Monthly Duration Preview Selector (8 to 12 Months) */}
             <div className="bg-white border border-blue-200 rounded-2xl p-2 flex flex-wrap items-center gap-1.5 shadow-sm">
               <span className="text-xs font-bold text-slate-500 px-2 flex items-center space-x-1">
-                <Calendar className="w-3.5 h-3.5 text-[var(--sainex-primary)]" />
+                <Calendar className="w-3.5 h-3.5 text-[#0757D5]" />
                 <span>Subsidy Plan:</span>
               </span>
               {MONTHLY_PLAN_OPTIONS.map(m => (
                 <button
                   key={m}
                   onClick={() => setPlanMonths(m)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-black transition ${planMonths === m ? 'bg-[var(--sainex-primary)] text-white shadow' : 'text-slate-600 hover:bg-blue-50'}`}>
+                  className={`px-3 py-1.5 rounded-xl text-xs font-black transition ${planMonths === m ? 'bg-[#0757D5] text-white shadow' : 'text-slate-600 hover:bg-blue-50'}`}>
                   {m} Mo
                 </button>
               ))}
@@ -769,7 +767,7 @@ function HomePage({
                 <button
                   key={size}
                   onClick={() => { setSelectedSize(size); setPage(1); }}
-                  className={`px-4 py-2 rounded-xl font-bold text-xs sm:text-sm transition ${selectedSize === size ? 'bg-[var(--sainex-primary)] text-white shadow-md' : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'}`}>
+                  className={`px-4 py-2 rounded-xl font-bold text-xs sm:text-sm transition ${selectedSize === size ? 'bg-[#0757D5] text-white shadow-md' : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'}`}>
                   {size}
                 </button>
               ))}
@@ -781,14 +779,14 @@ function HomePage({
                   <button
                     key={offerCat}
                     onClick={() => { setSelectedOfferFilter(offerCat); setPage(1); }}
-                    className={`px-3.5 py-1.5 rounded-xl font-bold text-xs transition ${selectedOfferFilter === offerCat ? 'bg-amber-400 text-[var(--sainex-ink)] shadow' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'}`}>
+                    className={`px-3.5 py-1.5 rounded-xl font-bold text-xs transition ${selectedOfferFilter === offerCat ? 'bg-amber-400 text-[#071B3A] shadow' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'}`}>
                     {offerCat}
                   </button>
                 ))}
               </div>
               <button
                 onClick={() => navigateTo('products')}
-                className="text-[var(--sainex-primary)] hover:text-[var(--sainex-ink)] font-bold text-sm flex items-center space-x-1.5">
+                className="text-[#0757D5] hover:text-[#071B3A] font-bold text-sm flex items-center space-x-1.5">
                 <span>Explore Full {products.length || 108} TVs Catalog</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
@@ -805,7 +803,7 @@ function HomePage({
                   setSelectedOfferFilter('All');
                   setPage(1);
                 }}
-                className="bg-[var(--sainex-primary)] hover:bg-blue-700 text-white font-bold px-5 py-2.5 rounded-xl text-sm transition">
+                className="bg-[#0757D5] hover:bg-blue-700 text-white font-bold px-5 py-2.5 rounded-xl text-sm transition">
                 Reset All Filters
               </button>
             </div>
@@ -819,7 +817,7 @@ function HomePage({
                 return (
                   <div key={item.id || idx} className="bg-white rounded-3xl overflow-hidden shadow-lg border border-blue-50 hover:shadow-xl hover:border-blue-200 transition flex flex-col">
                     {/* Prominent Top Offer Banner inside Card */}
-                    <div className="bg-gradient-to-r from-[var(--sainex-ink)] to-[var(--sainex-primary)] text-white px-4 py-2 flex items-center justify-between text-[11px] font-black">
+                    <div className="bg-gradient-to-r from-[#071B3A] to-[#0757D5] text-white px-4 py-2 flex items-center justify-between text-[11px] font-black">
                       <span className="text-amber-300">{subPct}% SUBSIDY • {planMonths} MO PLAN</span>
                       <span className="bg-white/15 px-2 py-0.5 rounded-md">{item.offerType || 'Special Deal'}</span>
                     </div>
@@ -832,11 +830,11 @@ function HomePage({
                       <span className="absolute top-3 left-3 bg-emerald-600 text-white text-xs font-black px-3 py-1.5 rounded-xl shadow">
                         ₹{monthlyPayout.toLocaleString()}/mo
                       </span>
-                      <span className="absolute bottom-3 left-3 bg-[var(--sainex-ink)]/90 backdrop-blur-md text-white text-xs font-bold px-3 py-1 rounded-lg">
+                      <span className="absolute bottom-3 left-3 bg-[#071B3A]/90 backdrop-blur-md text-white text-xs font-bold px-3 py-1 rounded-lg">
                         {item.size}
                       </span>
                       {item.extraBadge && (
-                        <span className="absolute bottom-3 right-3 bg-amber-400 text-[var(--sainex-ink)] text-[10px] font-black px-2.5 py-1 rounded-lg shadow">
+                        <span className="absolute bottom-3 right-3 bg-amber-400 text-[#071B3A] text-[10px] font-black px-2.5 py-1 rounded-lg shadow">
                           {item.extraBadge}
                         </span>
                       )}
@@ -844,11 +842,11 @@ function HomePage({
 
                     <div className="p-5 flex flex-col flex-grow justify-between space-y-4">
                       <div>
-                        <h3 className="font-bold text-[var(--sainex-ink)] text-base sm:text-lg line-clamp-2">{item.name}</h3>
+                        <h3 className="font-bold text-[#071B3A] text-base sm:text-lg line-clamp-2">{item.name}</h3>
                         <p className="text-xs text-slate-500 mt-1">{item.resolution}</p>
 
                         <div className="flex items-baseline space-x-2 mt-3">
-                          <span className="text-2xl font-black text-[var(--sainex-primary)]">₹{item.price?.toLocaleString()}</span>
+                          <span className="text-2xl font-black text-[#0757D5]">₹{item.price?.toLocaleString()}</span>
                           <span className="text-sm text-slate-400 line-through">₹{item.originalPrice?.toLocaleString()}</span>
                         </div>
 
@@ -876,7 +874,7 @@ function HomePage({
                           subsidyMonths: planMonths,
                           tvPrice: item.price
                         })}
-                        className="w-full bg-[var(--sainex-primary)] hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow transition flex items-center justify-center space-x-2 text-sm">
+                        className="w-full bg-[#0757D5] hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow transition flex items-center justify-center space-x-2 text-sm">
                         <span>Apply for {subPct}% Subsidy</span>
                         <ArrowRight className="w-4 h-4" />
                       </button>
@@ -909,7 +907,7 @@ function HomePage({
               </button>
               <button
                 onClick={() => navigateTo('products')}
-                className="px-4 py-2 rounded-xl bg-[var(--sainex-ink)] text-white text-xs font-bold hover:bg-[var(--sainex-primary)] transition">
+                className="px-4 py-2 rounded-xl bg-[#071B3A] text-white text-xs font-bold hover:bg-[#0757D5] transition">
                 View All {products.length} TVs
               </button>
             </div>
@@ -920,12 +918,12 @@ function HomePage({
       {/* Eligibility & Monthly Subsidy Calculator Banner */}
       {siteConfig.showEligibilityBanner && (
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          <div className="bg-gradient-to-r from-[var(--sainex-ink)] to-[var(--sainex-primary)] text-white rounded-3xl p-8 lg:p-12 shadow-2xl relative overflow-hidden flex flex-col lg:flex-row items-center justify-between">
+          <div className="bg-gradient-to-r from-[#071B3A] to-[#0757D5] text-white rounded-3xl p-8 lg:p-12 shadow-2xl relative overflow-hidden flex flex-col lg:flex-row items-center justify-between">
             <div className="absolute right-0 top-0 opacity-10 translate-x-12 -translate-y-12">
               <Calculator className="w-96 h-96" />
             </div>
             <div className="space-y-4 max-w-2xl relative z-10">
-              <span className="bg-[var(--sainex-accent)] text-white text-xs font-extrabold px-3 py-1.5 rounded-lg uppercase tracking-wider">
+              <span className="bg-[#00A6E8] text-white text-xs font-extrabold px-3 py-1.5 rounded-lg uppercase tracking-wider">
                 50%–80% Monthly Subsidy Calculator
               </span>
               <h2 className="text-3xl lg:text-4xl font-black tracking-tight">Calculate Your 8 to 12 Month Subsidy Payout</h2>
@@ -936,7 +934,7 @@ function HomePage({
             <div className="mt-8 lg:mt-0 relative z-10">
               <button
                 onClick={() => navigateTo('eligibility')}
-                className="bg-amber-400 hover:bg-amber-300 text-[var(--sainex-ink)] font-black px-8 py-4 rounded-2xl shadow-xl text-lg transition flex items-center space-x-3">
+                className="bg-amber-400 hover:bg-amber-300 text-[#071B3A] font-black px-8 py-4 rounded-2xl shadow-xl text-lg transition flex items-center space-x-3">
                 <span>Open Subsidy Calculator</span>
                 <ArrowRight className="w-5 h-5" />
               </button>
@@ -949,18 +947,18 @@ function HomePage({
       {siteConfig.showHowItWorks && (
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
           <div className="text-center max-w-2xl mx-auto mb-12">
-            <span className="text-xs font-bold uppercase tracking-wider text-[var(--sainex-primary)]">Simple 4-Step Process</span>
-            <h2 className="text-3xl font-black text-[var(--sainex-ink)] mt-1">How 50%–80% Monthly Subsidy Works</h2>
+            <span className="text-xs font-bold uppercase tracking-wider text-[#0757D5]">Simple 4-Step Process</span>
+            <h2 className="text-3xl font-black text-[#071B3A] mt-1">How 50%–80% Monthly Subsidy Works</h2>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
             {(siteConfig.howItWorksSteps || []).map((item: any, idx: number) => (
               <div key={idx} className="bg-white p-8 rounded-3xl shadow-lg border border-blue-50 relative">
-                <div className="text-5xl font-black text-[var(--sainex-accent)]/20 absolute top-4 right-6">{item.step}</div>
-                <div className="w-12 h-12 rounded-xl bg-blue-50 text-[var(--sainex-primary)] font-black text-lg flex items-center justify-center mb-6">
+                <div className="text-5xl font-black text-[#00A6E8]/20 absolute top-4 right-6">{item.step}</div>
+                <div className="w-12 h-12 rounded-xl bg-blue-50 text-[#0757D5] font-black text-lg flex items-center justify-center mb-6">
                   {item.step}
                 </div>
-                <h3 className="text-lg font-bold text-[var(--sainex-ink)] mb-2">{item.title}</h3>
+                <h3 className="text-lg font-bold text-[#071B3A] mb-2">{item.title}</h3>
                 <p className="text-slate-600 text-sm">{item.desc}</p>
               </div>
             ))}
@@ -971,8 +969,8 @@ function HomePage({
       {/* Frequently Asked Questions (FAQ) Section */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         <div className="text-center max-w-2xl mx-auto mb-12">
-          <span className="text-xs font-bold uppercase tracking-wider text-[var(--sainex-primary)]">Common Questions & Answers</span>
-          <h2 className="text-3xl font-black text-[var(--sainex-ink)] mt-1">Frequently Asked Questions</h2>
+          <span className="text-xs font-bold uppercase tracking-wider text-[#0757D5]">Common Questions & Answers</span>
+          <h2 className="text-3xl font-black text-[#071B3A] mt-1">Frequently Asked Questions</h2>
           <p className="text-slate-600 text-sm mt-2">Everything you need to know about Sainex LED TV 50%–80% monthly subsidy plans, eligibility, and application steps.</p>
         </div>
 
@@ -1004,8 +1002,8 @@ function HomePage({
             }
           ].map((faq, i) => (
             <div key={i} className="bg-white p-7 rounded-3xl shadow-lg border border-blue-50 space-y-2.5">
-              <h3 className="font-black text-[var(--sainex-ink)] text-base sm:text-lg flex items-start space-x-3">
-                <span className="w-7 h-7 rounded-xl bg-blue-50 text-[var(--sainex-primary)] font-black text-xs flex items-center justify-center shrink-0 mt-0.5">
+              <h3 className="font-black text-[#071B3A] text-base sm:text-lg flex items-start space-x-3">
+                <span className="w-7 h-7 rounded-xl bg-blue-50 text-[#0757D5] font-black text-xs flex items-center justify-center shrink-0 mt-0.5">
                   Q{i + 1}
                 </span>
                 <span>{faq.q}</span>
@@ -1037,9 +1035,9 @@ function OffersPage({ navigateTo, offers }: { navigateTo: (r: PublicRoute, opts?
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
-      <div className="bg-gradient-to-r from-[var(--sainex-ink)] to-[var(--sainex-primary)] text-white p-8 lg:p-12 rounded-3xl shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+      <div className="bg-gradient-to-r from-[#071B3A] to-[#0757D5] text-white p-8 lg:p-12 rounded-3xl shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="space-y-4">
-          <span className="bg-amber-400 text-[var(--sainex-ink)] text-xs font-black px-3 py-1.5 rounded-lg uppercase tracking-wider">
+          <span className="bg-amber-400 text-[#071B3A] text-xs font-black px-3 py-1.5 rounded-lg uppercase tracking-wider">
             50% – 80% Subsidy + Discounts + Exchange
           </span>
           <h1 className="text-3xl lg:text-4xl font-black">All LED TV Offers & Monthly Subsidy Plans (24" to 85")</h1>
@@ -1054,7 +1052,7 @@ function OffersPage({ navigateTo, offers }: { navigateTo: (r: PublicRoute, opts?
               <button
                 key={m}
                 onClick={() => setPreviewMonths(m)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-black transition ${previewMonths === m ? 'bg-amber-400 text-[var(--sainex-ink)]' : 'bg-white/15 text-white hover:bg-white/25'}`}>
+                className={`px-3 py-1.5 rounded-xl text-xs font-black transition ${previewMonths === m ? 'bg-amber-400 text-[#071B3A]' : 'bg-white/15 text-white hover:bg-white/25'}`}>
                 {m} Mo
               </button>
             ))}
@@ -1068,7 +1066,7 @@ function OffersPage({ navigateTo, offers }: { navigateTo: (r: PublicRoute, opts?
             <button
               key={type}
               onClick={() => setFilterType(type)}
-              className={`px-5 py-2.5 rounded-xl font-bold text-sm transition ${filterType === type ? 'bg-[var(--sainex-primary)] text-white shadow-md' : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'}`}>
+              className={`px-5 py-2.5 rounded-xl font-bold text-sm transition ${filterType === type ? 'bg-[#0757D5] text-white shadow-md' : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'}`}>
               {type}
             </button>
           ))}
@@ -1079,7 +1077,7 @@ function OffersPage({ navigateTo, offers }: { navigateTo: (r: PublicRoute, opts?
             <button
               key={size}
               onClick={() => setFilterSize(size)}
-              className={`px-4 py-2 rounded-xl font-bold text-xs transition ${filterSize === size ? 'bg-[var(--sainex-ink)] text-white shadow' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'}`}>
+              className={`px-4 py-2 rounded-xl font-bold text-xs transition ${filterSize === size ? 'bg-[#071B3A] text-white shadow' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'}`}>
               {size}
             </button>
           ))}
@@ -1095,7 +1093,7 @@ function OffersPage({ navigateTo, offers }: { navigateTo: (r: PublicRoute, opts?
               setFilterType('All');
               setFilterSize('All');
             }}
-            className="bg-[var(--sainex-primary)] hover:bg-blue-700 text-white font-bold px-5 py-2.5 rounded-xl text-sm transition">
+            className="bg-[#0757D5] hover:bg-blue-700 text-white font-bold px-5 py-2.5 rounded-xl text-sm transition">
             Reset Offer Filters
           </button>
         </div>
@@ -1120,7 +1118,7 @@ function OffersPage({ navigateTo, offers }: { navigateTo: (r: PublicRoute, opts?
                         {offer.discountBadge || `${offer.discountPercentage}% OFF`}
                       </span>
                       {offer.size && (
-                        <span className="bg-[var(--sainex-ink)] text-white text-xs font-bold px-2.5 py-1 rounded-lg">
+                        <span className="bg-[#071B3A] text-white text-xs font-bold px-2.5 py-1 rounded-lg">
                           {offer.size}
                         </span>
                       )}
@@ -1128,12 +1126,12 @@ function OffersPage({ navigateTo, offers }: { navigateTo: (r: PublicRoute, opts?
                     <span className="text-[11px] font-bold text-slate-400">Valid till {offer.validUntil}</span>
                   </div>
 
-                  <h3 className="text-xl font-black text-[var(--sainex-ink)]">{offer.title}</h3>
-                  <p className="text-xs font-bold text-[var(--sainex-primary)]">{offer.model}</p>
+                  <h3 className="text-xl font-black text-[#071B3A]">{offer.title}</h3>
+                  <p className="text-xs font-bold text-[#0757D5]">{offer.model}</p>
                   <p className="text-slate-600 text-sm leading-relaxed">{offer.description}</p>
 
                   <div className="bg-blue-50/70 border border-blue-100 rounded-2xl p-3 text-xs space-y-1">
-                    <div className="flex justify-between font-bold text-[var(--sainex-ink)]">
+                    <div className="flex justify-between font-bold text-[#071B3A]">
                       <span>Total Subsidy ({subPct}%):</span>
                       <span className="text-emerald-700">₹{totalSub.toLocaleString()}</span>
                     </div>
@@ -1148,7 +1146,7 @@ function OffersPage({ navigateTo, offers }: { navigateTo: (r: PublicRoute, opts?
                   </div>
 
                   <div className="flex items-baseline space-x-2 pt-1">
-                    <span className="text-2xl font-black text-[var(--sainex-primary)]">₹{offer.offerPrice?.toLocaleString()}</span>
+                    <span className="text-2xl font-black text-[#0757D5]">₹{offer.offerPrice?.toLocaleString()}</span>
                     <span className="text-sm text-slate-400 line-through">₹{offer.originalPrice?.toLocaleString()}</span>
                   </div>
                 </div>
@@ -1162,7 +1160,7 @@ function OffersPage({ navigateTo, offers }: { navigateTo: (r: PublicRoute, opts?
                       subsidyMonths: previewMonths,
                       tvPrice: offer.offerPrice
                     })}
-                    className="w-full bg-[var(--sainex-primary)] hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow transition flex items-center justify-center space-x-2">
+                    className="w-full bg-[#0757D5] hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow transition flex items-center justify-center space-x-2">
                     <span>Book Offer & {subPct}% Subsidy</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
@@ -1228,10 +1226,10 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
       <div className="bg-white p-8 rounded-3xl shadow-md border border-blue-50 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-[var(--sainex-primary)]">
+          <span className="text-xs font-bold uppercase tracking-wider text-[#0757D5]">
             Complete {products.length} LED TV Collection (24" to 85")
           </span>
-          <h1 className="text-3xl font-black text-[var(--sainex-ink)] mt-1">All {products.length} LED TV Models & Monthly Subsidy</h1>
+          <h1 className="text-3xl font-black text-[#071B3A] mt-1">All {products.length} LED TV Models & Monthly Subsidy</h1>
           <p className="text-slate-600 text-sm mt-1">
             Compare 50%–80% subsidy payouts (8–12 months), instant discounts up to 45%, cashback, and Haryana district hub offers.
           </p>
@@ -1244,13 +1242,13 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
               placeholder="Search model, series, SKU, size..."
               value={searchTerm}
               onChange={e => { setSearchTerm(e.target.value); setPage(1); }}
-              className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-[var(--sainex-primary)] text-sm font-medium"
+              className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-medium"
             />
           </div>
           <select
             value={sortBy}
             onChange={e => setSortBy(e.target.value as any)}
-            className="px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold text-[var(--sainex-ink)]">
+            className="px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold text-[#071B3A]">
             <option value="default">Sort: Featured</option>
             <option value="subsidy_desc">Highest Subsidy (80% First)</option>
             <option value="exchange_desc">Highest Exchange Bonus</option>
@@ -1269,7 +1267,7 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
               <button
                 key={size}
                 onClick={() => { setSelectedSize(size); setPage(1); }}
-                className={`px-4 py-2 rounded-xl font-bold text-xs sm:text-sm transition ${selectedSize === size ? 'bg-[var(--sainex-primary)] text-white shadow-md' : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200'}`}>
+                className={`px-4 py-2 rounded-xl font-bold text-xs sm:text-sm transition ${selectedSize === size ? 'bg-[#0757D5] text-white shadow-md' : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200'}`}>
                 {size} ({count})
               </button>
             );
@@ -1280,8 +1278,8 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
         <div className="pt-3 border-t border-slate-100 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center space-x-2">
-              <MapPin className="w-4 h-4 text-[var(--sainex-primary)]" />
-              <span className="text-xs font-black uppercase tracking-wider text-[var(--sainex-ink)]">
+              <MapPin className="w-4 h-4 text-[#0757D5]" />
+              <span className="text-xs font-black uppercase tracking-wider text-[#071B3A]">
                 Haryana District Availability & Local Hub Offers
               </span>
             </div>
@@ -1290,7 +1288,7 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
                 aria-label="Filter by Haryana District"
                 value={selectedDistrict}
                 onChange={e => { setSelectedDistrict(e.target.value); setPage(1); }}
-                className="px-4 py-2 rounded-xl border border-blue-200 bg-blue-50/70 text-xs sm:text-sm font-bold text-[var(--sainex-ink)] focus:outline-none focus:border-[var(--sainex-primary)]">
+                className="px-4 py-2 rounded-xl border border-blue-200 bg-blue-50/70 text-xs sm:text-sm font-bold text-[#071B3A] focus:outline-none focus:border-[#0757D5]">
                 <option value="All">All Haryana Districts ({products.length} Models)</option>
                 {HARYANA_DISTRICTS.map(dist => {
                   const distCount = products.filter(p => !Array.isArray(p.availableDistricts) || p.availableDistricts.includes(dist)).length;
@@ -1314,14 +1312,14 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
           <div className="flex flex-wrap gap-1.5">
             <button
               onClick={() => { setSelectedDistrict('All'); setPage(1); }}
-              className={`px-3 py-1.5 rounded-xl font-bold text-xs transition ${selectedDistrict === 'All' ? 'bg-[var(--sainex-ink)] text-white shadow' : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200'}`}>
+              className={`px-3 py-1.5 rounded-xl font-bold text-xs transition ${selectedDistrict === 'All' ? 'bg-[#071B3A] text-white shadow' : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200'}`}>
               All Haryana
             </button>
             {HARYANA_DISTRICTS.map(dist => (
               <button
                 key={dist}
                 onClick={() => { setSelectedDistrict(dist); setPage(1); }}
-                className={`px-3 py-1.5 rounded-xl font-bold text-xs transition ${selectedDistrict === dist ? 'bg-[var(--sainex-primary)] text-white shadow' : 'bg-slate-50 text-slate-600 hover:bg-blue-50 border border-slate-200'}`}>
+                className={`px-3 py-1.5 rounded-xl font-bold text-xs transition ${selectedDistrict === dist ? 'bg-[#0757D5] text-white shadow' : 'bg-slate-50 text-slate-600 hover:bg-blue-50 border border-slate-200'}`}>
                 {dist}
               </button>
             ))}
@@ -1334,7 +1332,7 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
               <button
                 key={offerCat}
                 onClick={() => { setSelectedOfferType(offerCat); setPage(1); }}
-                className={`px-3.5 py-1.5 rounded-xl font-bold text-xs transition ${selectedOfferType === offerCat ? 'bg-amber-400 text-[var(--sainex-ink)] shadow' : 'bg-slate-50 text-slate-600 hover:bg-slate-100'}`}>
+                className={`px-3.5 py-1.5 rounded-xl font-bold text-xs transition ${selectedOfferType === offerCat ? 'bg-amber-400 text-[#071B3A] shadow' : 'bg-slate-50 text-slate-600 hover:bg-slate-100'}`}>
                 {offerCat}
               </button>
             ))}
@@ -1356,7 +1354,7 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
 
       {/* Selected Haryana District Hub Banner */}
       {selectedDistrict !== 'All' && activeDistrictInfo && (
-        <div className="bg-gradient-to-r from-[var(--sainex-ink)] via-[var(--sainex-primary)] to-[var(--sainex-accent)] text-white p-6 rounded-3xl shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="bg-gradient-to-r from-[#071B3A] via-[#0757D5] to-[#00A6E8] text-white p-6 rounded-3xl shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center space-x-2 text-xs font-black uppercase tracking-wider text-amber-300">
               <MapPin className="w-4 h-4" />
@@ -1383,7 +1381,7 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
         </p>
         <button
           onClick={() => setShowAll(!showAll)}
-          className="text-xs font-black px-4 py-2 rounded-xl bg-white border border-blue-200 text-[var(--sainex-primary)] hover:bg-blue-50 transition self-start">
+          className="text-xs font-black px-4 py-2 rounded-xl bg-white border border-blue-200 text-[#0757D5] hover:bg-blue-50 transition self-start">
           {showAll ? 'Switch to Paginated View (12 / page)' : `Show All ${filteredProducts.length} TVs on One Page`}
         </button>
       </div>
@@ -1402,7 +1400,7 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
               setSortBy('default');
               setPage(1);
             }}
-            className="bg-[var(--sainex-primary)] hover:bg-blue-700 text-white font-bold px-6 py-3 rounded-xl text-sm transition">
+            className="bg-[#0757D5] hover:bg-blue-700 text-white font-bold px-6 py-3 rounded-xl text-sm transition">
             Reset All Catalog Filters
           </button>
         </div>
@@ -1421,7 +1419,7 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
 
             return (
               <div key={prod.id || idx} className="bg-white rounded-3xl overflow-hidden shadow-lg border border-blue-50 flex flex-col">
-                <div className="bg-gradient-to-r from-[var(--sainex-ink)] to-[var(--sainex-primary)] text-white px-4 py-2 flex items-center justify-between text-xs font-black">
+                <div className="bg-gradient-to-r from-[#071B3A] to-[#0757D5] text-white px-4 py-2 flex items-center justify-between text-xs font-black">
                   <span className="text-amber-300">{subPct}% SUBSIDY • {planMonths} MO</span>
                   <span className="text-cyan-200">{prod.sku || prod.size}</span>
                 </div>
@@ -1434,11 +1432,11 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
                   <span className="absolute top-3 left-3 bg-emerald-600 text-white text-xs font-black px-3 py-1.5 rounded-xl shadow">
                     ₹{monthlyAmt.toLocaleString()}/mo
                   </span>
-                  <span className="absolute bottom-3 left-3 bg-[var(--sainex-ink)] text-white text-xs font-bold px-3 py-1 rounded-lg">
+                  <span className="absolute bottom-3 left-3 bg-[#071B3A] text-white text-xs font-bold px-3 py-1 rounded-lg">
                     {prod.size}
                   </span>
                   {prod.extraBadge && (
-                    <span className="absolute bottom-3 right-3 bg-amber-400 text-[var(--sainex-ink)] text-[10px] font-black px-2.5 py-1 rounded-lg shadow">
+                    <span className="absolute bottom-3 right-3 bg-amber-400 text-[#071B3A] text-[10px] font-black px-2.5 py-1 rounded-lg shadow">
                       {prod.extraBadge}
                     </span>
                   )}
@@ -1446,16 +1444,16 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
 
                 <div className="p-6 flex flex-col flex-grow justify-between space-y-5">
                   <div className="space-y-3">
-                    <h3 className="text-lg font-black text-[var(--sainex-ink)]">{prod.name}</h3>
+                    <h3 className="text-lg font-black text-[#071B3A]">{prod.name}</h3>
                     <div className="space-y-1.5 text-xs text-slate-600">
-                      <div className="flex items-center space-x-2"><Check className="w-4 h-4 text-[var(--sainex-primary)]" /><span>{prod.resolution}</span></div>
-                      <div className="flex items-center space-x-2"><Check className="w-4 h-4 text-[var(--sainex-primary)]" /><span>{prod.sound}</span></div>
-                      <div className="flex items-center space-x-2"><Check className="w-4 h-4 text-[var(--sainex-primary)]" /><span>{prod.warranty || prod.connectivity}</span></div>
+                      <div className="flex items-center space-x-2"><Check className="w-4 h-4 text-[#0757D5]" /><span>{prod.resolution}</span></div>
+                      <div className="flex items-center space-x-2"><Check className="w-4 h-4 text-[#0757D5]" /><span>{prod.sound}</span></div>
+                      <div className="flex items-center space-x-2"><Check className="w-4 h-4 text-[#0757D5]" /><span>{prod.warranty || prod.connectivity}</span></div>
                     </div>
 
                     {hubMeta ? (
                       <div className="bg-blue-50 border border-blue-200 rounded-2xl p-3 text-xs space-y-1">
-                        <div className="flex items-center justify-between font-black text-[var(--sainex-primary)]">
+                        <div className="flex items-center justify-between font-black text-[#0757D5]">
                           <span className="flex items-center space-x-1">
                             <MapPin className="w-3.5 h-3.5" />
                             <span>{selectedDistrict} Hub: In Stock ({hubMeta.stockCount} units)</span>
@@ -1465,14 +1463,14 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
                         <p className="text-emerald-700 font-bold">District Offer: {hubMeta.localOffer}</p>
                       </div>
                     ) : Array.isArray(prod.availableDistricts) && (
-                      <div className="text-[11px] font-bold text-[var(--sainex-primary)] bg-blue-50/70 border border-blue-100 rounded-xl px-3 py-1.5 flex items-center space-x-1.5">
+                      <div className="text-[11px] font-bold text-[#0757D5] bg-blue-50/70 border border-blue-100 rounded-xl px-3 py-1.5 flex items-center space-x-1.5">
                         <MapPin className="w-3.5 h-3.5 shrink-0" />
                         <span>Available across {prod.availableDistricts.length} Haryana Districts</span>
                       </div>
                     )}
 
                     <div className="flex items-baseline space-x-3 pt-1">
-                      <span className="text-3xl font-black text-[var(--sainex-primary)]">₹{prod.price?.toLocaleString()}</span>
+                      <span className="text-3xl font-black text-[#0757D5]">₹{prod.price?.toLocaleString()}</span>
                       <span className="text-sm text-slate-400 line-through">₹{prod.originalPrice?.toLocaleString()}</span>
                     </div>
 
@@ -1502,7 +1500,7 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
                       state: selectedDistrict !== 'All' ? 'Haryana' : undefined,
                       district: selectedDistrict !== 'All' ? selectedDistrict : undefined
                     })}
-                    className="w-full bg-[var(--sainex-primary)] hover:bg-blue-700 text-white font-bold py-3.5 rounded-xl shadow transition flex items-center justify-center space-x-2">
+                    className="w-full bg-[#0757D5] hover:bg-blue-700 text-white font-bold py-3.5 rounded-xl shadow transition flex items-center justify-center space-x-2">
                     <span>Apply ({subPct}% Subsidy • {planMonths} Mo)</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
@@ -1526,7 +1524,7 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
             <button
               key={pNum}
               onClick={() => setPage(pNum)}
-              className={`w-9 h-9 rounded-xl text-xs font-black transition ${currentPage === pNum ? 'bg-[var(--sainex-primary)] text-white shadow' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'}`}>
+              className={`w-9 h-9 rounded-xl text-xs font-black transition ${currentPage === pNum ? 'bg-[#0757D5] text-white shadow' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'}`}>
               {pNum}
             </button>
           ))}
@@ -1589,8 +1587,8 @@ function EligibilityPage({ navigateTo, products }: { navigateTo: (r: PublicRoute
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
       <div className="bg-white p-8 rounded-3xl shadow-md border border-blue-50">
-        <span className="text-xs font-bold uppercase tracking-wider text-[var(--sainex-primary)]">50%–80% Monthly Subsidy Calculator (8 to 12 Months)</span>
-        <h1 className="text-3xl font-black text-[var(--sainex-ink)] mt-1">Check Eligibility & Calculate Monthly Subsidy</h1>
+        <span className="text-xs font-bold uppercase tracking-wider text-[#0757D5]">50%–80% Monthly Subsidy Calculator (8 to 12 Months)</span>
+        <h1 className="text-3xl font-black text-[#071B3A] mt-1">Check Eligibility & Calculate Monthly Subsidy</h1>
         <p className="text-slate-600 text-sm mt-1">
           Select any TV size (24" to 85"), pick 50% to 80% subsidy, choose an 8 to 12 month payout duration, and add old TV exchange bonus.
         </p>
@@ -1601,14 +1599,14 @@ function EligibilityPage({ navigateTo, products }: { navigateTo: (r: PublicRoute
           <form onSubmit={handleCheck} className="space-y-6">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-bold text-[var(--sainex-ink)] mb-2">LED TV Screen Size</label>
+                <label className="block text-sm font-bold text-[#071B3A] mb-2">LED TV Screen Size</label>
                 <select
                   value={tvSize}
                   onChange={e => {
                     setTvSize(e.target.value);
                     setSelectedModelName('');
                   }}
-                  className="w-full p-3.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[var(--sainex-primary)] font-semibold text-sm bg-slate-50">
+                  className="w-full p-3.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] font-semibold text-sm bg-slate-50">
                   {ALL_TV_SIZES.filter(s => s !== 'All').map(size => (
                     <option key={size} value={size}>{size} LED / QLED / OLED</option>
                   ))}
@@ -1616,22 +1614,22 @@ function EligibilityPage({ navigateTo, products }: { navigateTo: (r: PublicRoute
               </div>
 
               <div>
-                <label className="block text-sm font-bold text-[var(--sainex-ink)] mb-2">District (Maharashtra)</label>
+                <label className="block text-sm font-bold text-[#071B3A] mb-2">District (Maharashtra)</label>
                 <select
                   value={district}
                   onChange={e => setDistrict(e.target.value)}
-                  className="w-full p-3.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[var(--sainex-primary)] font-semibold text-sm bg-slate-50">
+                  className="w-full p-3.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] font-semibold text-sm bg-slate-50">
                   {MAHARASHTRA_DISTRICTS.map(d => <option key={d} value={d}>{d}</option>)}
                 </select>
               </div>
             </div>
 
             <div>
-              <label className="block text-sm font-bold text-[var(--sainex-ink)] mb-2">Select LED TV Model ({sizeModels.length} Models in {tvSize})</label>
+              <label className="block text-sm font-bold text-[#071B3A] mb-2">Select LED TV Model ({sizeModels.length} Models in {tvSize})</label>
               <select
                 value={activeModel.name}
                 onChange={e => setSelectedModelName(e.target.value)}
-                className="w-full p-3.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[var(--sainex-primary)] font-semibold text-sm bg-slate-50">
+                className="w-full p-3.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] font-semibold text-sm bg-slate-50">
                 {sizeModels.map(p => (
                   <option key={p.id} value={p.name}>
                     {p.name} — ₹{p.price?.toLocaleString()} (Up to {p.subsidyPercent}% Subsidy)
@@ -1641,14 +1639,14 @@ function EligibilityPage({ navigateTo, products }: { navigateTo: (r: PublicRoute
             </div>
 
             <div>
-              <label className="block text-sm font-bold text-[var(--sainex-ink)] mb-2">Choose Subsidy Percentage (50% to 80%)</label>
+              <label className="block text-sm font-bold text-[#071B3A] mb-2">Choose Subsidy Percentage (50% to 80%)</label>
               <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
                 {SUBSIDY_PERCENT_OPTIONS.map(pct => (
                   <button
                     type="button"
                     key={pct}
                     onClick={() => setSubsidyPercent(pct)}
-                    className={`py-2.5 rounded-xl text-xs font-black transition ${subsidyPercent === pct ? 'bg-[var(--sainex-primary)] text-white shadow' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>
+                    className={`py-2.5 rounded-xl text-xs font-black transition ${subsidyPercent === pct ? 'bg-[#0757D5] text-white shadow' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>
                     {pct}%
                   </button>
                 ))}
@@ -1656,7 +1654,7 @@ function EligibilityPage({ navigateTo, products }: { navigateTo: (r: PublicRoute
             </div>
 
             <div>
-              <label className="block text-sm font-bold text-[var(--sainex-ink)] mb-2">Select Monthly Payout Duration (8 to 12 Months)</label>
+              <label className="block text-sm font-bold text-[#071B3A] mb-2">Select Monthly Payout Duration (8 to 12 Months)</label>
               <div className="grid grid-cols-5 gap-2">
                 {MONTHLY_PLAN_OPTIONS.map(m => (
                   <button
@@ -1675,7 +1673,7 @@ function EligibilityPage({ navigateTo, products }: { navigateTo: (r: PublicRoute
                 type="checkbox"
                 checked={includeExchange}
                 onChange={e => setIncludeExchange(e.target.checked)}
-                className="w-5 h-5 accent-[var(--sainex-primary)]"
+                className="w-5 h-5 accent-[#0757D5]"
               />
               <span className="text-sm font-bold text-amber-950">
                 Include Old TV Exchange Bonus (+₹{(activeModel.exchangeBonus || 4000).toLocaleString()})
@@ -1684,7 +1682,7 @@ function EligibilityPage({ navigateTo, products }: { navigateTo: (r: PublicRoute
 
             <button
               type="submit"
-              className="w-full bg-[var(--sainex-primary)] hover:bg-blue-700 text-white font-black py-4 rounded-xl shadow-lg transition flex items-center justify-center space-x-2 text-lg">
+              className="w-full bg-[#0757D5] hover:bg-blue-700 text-white font-black py-4 rounded-xl shadow-lg transition flex items-center justify-center space-x-2 text-lg">
               <span>Verify Eligibility & Monthly Payout</span>
               <ArrowRight className="w-5 h-5" />
             </button>
@@ -1692,7 +1690,7 @@ function EligibilityPage({ navigateTo, products }: { navigateTo: (r: PublicRoute
         </div>
 
         <div className="lg:col-span-5 flex flex-col justify-center">
-          <div className={`p-8 rounded-3xl shadow-xl space-y-5 ${result ? 'bg-gradient-to-br from-emerald-600 to-teal-700 text-white' : 'bg-gradient-to-br from-[var(--sainex-ink)] to-[var(--sainex-primary)] text-white'}`}>
+          <div className={`p-8 rounded-3xl shadow-xl space-y-5 ${result ? 'bg-gradient-to-br from-emerald-600 to-teal-700 text-white' : 'bg-gradient-to-br from-[#071B3A] to-[#0757D5] text-white'}`}>
             <div className="flex items-center justify-between">
               <span className="bg-white/20 px-3 py-1 rounded-lg text-xs font-black uppercase">
                 {result ? 'Eligible & Verified' : 'Live Subsidy Preview'}
@@ -1729,7 +1727,7 @@ function EligibilityPage({ navigateTo, products }: { navigateTo: (r: PublicRoute
                 state: 'Maharashtra',
                 district
               })}
-              className="w-full bg-amber-400 hover:bg-amber-300 text-[var(--sainex-ink)] font-black py-4 rounded-xl shadow transition text-center">
+              className="w-full bg-amber-400 hover:bg-amber-300 text-[#071B3A] font-black py-4 rounded-xl shadow transition text-center">
               Continue to Apply With This Plan
             </button>
           </div>
@@ -1749,6 +1747,7 @@ function ApplyPage({
   prefill,
   initialReferralCode,
   customerUser,
+  firebaseUser,
   onApplicationCreated
 }: {
   navigateTo: (r: PublicRoute) => void;
@@ -1757,6 +1756,7 @@ function ApplyPage({
   prefill?: ApplyNavigationOptions;
   initialReferralCode?: string;
   customerUser?: { id: string; email: string; fullName?: string } | null;
+  firebaseUser?: FirebaseUser | null;
   onApplicationCreated: (app: any) => void;
 }) {
   const defaultModel = prefill?.model || (products[3]?.name || 'Apex 43" 120Hz Gaming HDMI 2.1 Gaming TV');
@@ -1851,6 +1851,21 @@ function ApplyPage({
         setErrorMsg(data.error || 'Could not submit application.');
         return;
       }
+      if (firebaseUser) {
+        try {
+          await syncFirebaseUserProfile(firebaseUser, {
+            displayName: formData.fullName,
+            district: formData.district,
+            state: formData.state,
+            mobile: formData.mobile,
+            address: formData.address,
+            pincode: formData.pincode,
+          });
+          await saveApplicationToFirestore(firebaseUser, data);
+        } catch (fsErr) {
+          console.error('Firestore application sync notice:', fsErr);
+        }
+      }
       setSubmittedApp(data);
       onApplicationCreated(data);
     } catch {
@@ -1862,11 +1877,18 @@ function ApplyPage({
 
   const handleDownloadReceipt = () => {
     if (!submittedApp) return;
+    const esc = (v: unknown) =>
+      String(v ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     const htmlReceipt = `<!DOCTYPE html>
 <html>
   <head>
     <meta charset="utf-8" />
-    <title>Sainex LED TV Subsidy Receipt - ${submittedApp.id}</title>
+    <title>Sainex LED TV Subsidy Receipt - ${esc(submittedApp.id)}</title>
     <style>
       body { font-family: sans-serif; padding: 40px; color: #071B3A; background: #f8fafc; }
       .header { text-align: center; border-bottom: 2px solid #0757D5; padding-bottom: 20px; margin-bottom: 30px; }
@@ -1885,22 +1907,22 @@ function ApplyPage({
       <div class="title">Official Subsidy Application Receipt</div>
     </div>
     <div class="receipt-card">
-      <div class="row"><span class="label">Application ID:</span><span class="value" style="color: #0757D5;">${submittedApp.id}</span></div>
-      <div class="row"><span class="label">Applicant Name:</span><span class="value">${submittedApp.fullName}</span></div>
-      <div class="row"><span class="label">Mobile Number:</span><span class="value">${submittedApp.mobile}</span></div>
-      <div class="row"><span class="label">Email Address:</span><span class="value">${submittedApp.email}</span></div>
-      <div class="row"><span class="label">District & State:</span><span class="value">${submittedApp.district}, ${submittedApp.state} (PIN: ${submittedApp.pincode})</span></div>
-      <div class="row"><span class="label">Selected LED TV Model:</span><span class="value">${submittedApp.tvModel}</span></div>
-      <div class="row"><span class="label">Subsidy Plan:</span><span class="value">${submittedApp.subsidyPercent}% Subsidy (${submittedApp.subsidyMonths} Months Plan)</span></div>
-      <div class="row"><span class="label">Monthly Subsidy Payout:</span><span class="value" style="color: #047857;">₹${(submittedApp.monthlySubsidyAmount || 0).toLocaleString()} / month</span></div>
-      <div class="row"><span class="label">Total Subsidy Benefit:</span><span class="value" style="color: #0757D5;">₹${(submittedApp.totalSubsidyAmount || 0).toLocaleString()}</span></div>
-      <div class="row"><span class="label">Old TV Exchange:</span><span class="value">${submittedApp.exchangeIncluded || 'No'}</span></div>
-      <div class="row"><span class="label">Submission Status:</span><span class="value">${submittedApp.status}</span></div>
-      <div class="row"><span class="label">Submission Date:</span><span class="value">${submittedApp.date || new Date().toLocaleDateString('en-GB')}</span></div>
+      <div class="row"><span class="label">Application ID:</span><span class="value" style="color: #0757D5;">${esc(submittedApp.id)}</span></div>
+      <div class="row"><span class="label">Applicant Name:</span><span class="value">${esc(submittedApp.fullName)}</span></div>
+      <div class="row"><span class="label">Mobile Number:</span><span class="value">${esc(submittedApp.mobile)}</span></div>
+      <div class="row"><span class="label">Email Address:</span><span class="value">${esc(submittedApp.email)}</span></div>
+      <div class="row"><span class="label">District & State:</span><span class="value">${esc(submittedApp.district)}, ${esc(submittedApp.state)} (PIN: ${esc(submittedApp.pincode)})</span></div>
+      <div class="row"><span class="label">Selected LED TV Model:</span><span class="value">${esc(submittedApp.tvModel)}</span></div>
+      <div class="row"><span class="label">Subsidy Plan:</span><span class="value">${esc(submittedApp.subsidyPercent)}% Subsidy (${esc(submittedApp.subsidyMonths)} Months Plan)</span></div>
+      <div class="row"><span class="label">Monthly Subsidy Payout:</span><span class="value" style="color: #047857;">₹${(Number(submittedApp.monthlySubsidyAmount) || 0).toLocaleString()} / month</span></div>
+      <div class="row"><span class="label">Total Subsidy Benefit:</span><span class="value" style="color: #0757D5;">₹${(Number(submittedApp.totalSubsidyAmount) || 0).toLocaleString()}</span></div>
+      <div class="row"><span class="label">Old TV Exchange:</span><span class="value">${esc(submittedApp.exchangeIncluded || 'No')}</span></div>
+      <div class="row"><span class="label">Submission Status:</span><span class="value">${esc(submittedApp.status)}</span></div>
+      <div class="row"><span class="label">Submission Date:</span><span class="value">${esc(submittedApp.date || new Date().toLocaleDateString('en-GB'))}</span></div>
     </div>
     <div class="footer">
       Sainex LED TV Manufacturing Point, Pune, Maharashtra • Official Verified Receipt<br>
-      Generated on ${new Date().toLocaleString()}
+      Generated on ${esc(new Date().toLocaleString())}
     </div>
   </body>
 </html>`;
@@ -1919,21 +1941,21 @@ function ApplyPage({
         <div className="w-20 h-20 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-lg">
           <CheckCircle2 className="w-12 h-12" />
         </div>
-        <h1 className="text-4xl font-black text-[var(--sainex-ink)]">Application Submitted Successfully!</h1>
+        <h1 className="text-4xl font-black text-[#071B3A]">Application Submitted Successfully!</h1>
         <p className="text-slate-600">Your LED TV monthly subsidy application has been received and delivered instantly for verification.</p>
 
         <div className="bg-white p-8 rounded-3xl shadow-xl border border-blue-100 max-w-lg mx-auto text-left space-y-4">
           <div className="flex justify-between border-b pb-3">
             <span className="text-slate-500 font-semibold">Application ID:</span>
-            <span className="font-black text-[var(--sainex-primary)] text-lg">{submittedApp.id}</span>
+            <span className="font-black text-[#0757D5] text-lg">{submittedApp.id}</span>
           </div>
           <div className="flex justify-between border-b pb-3">
             <span className="text-slate-500 font-semibold">Applicant Name:</span>
-            <span className="font-bold text-[var(--sainex-ink)]">{submittedApp.fullName}</span>
+            <span className="font-bold text-[#071B3A]">{submittedApp.fullName}</span>
           </div>
           <div className="flex justify-between border-b pb-3">
             <span className="text-slate-500 font-semibold">Selected TV Model:</span>
-            <span className="font-bold text-[var(--sainex-ink)] text-right max-w-[230px]">{submittedApp.tvModel}</span>
+            <span className="font-bold text-[#071B3A] text-right max-w-[230px]">{submittedApp.tvModel}</span>
           </div>
           <div className="flex justify-between border-b pb-3">
             <span className="text-slate-500 font-semibold">Subsidy Plan:</span>
@@ -1943,7 +1965,7 @@ function ApplyPage({
           </div>
           <div className="flex justify-between border-b pb-3">
             <span className="text-slate-500 font-semibold">Monthly Credit:</span>
-            <span className="font-black text-[var(--sainex-primary)]">
+            <span className="font-black text-[#0757D5]">
               ₹{(submittedApp.monthlySubsidyAmount || 0).toLocaleString()}/mo (Total ₹{(submittedApp.totalSubsidyAmount || 0).toLocaleString()})
             </span>
           </div>
@@ -1964,20 +1986,20 @@ function ApplyPage({
           <button
             type="button"
             onClick={() => navigateTo('dashboard')}
-            className="bg-amber-400 hover:bg-amber-300 text-[var(--sainex-ink)] font-black px-6 py-3.5 rounded-xl shadow transition flex items-center space-x-2">
+            className="bg-amber-400 hover:bg-amber-300 text-[#071B3A] font-black px-6 py-3.5 rounded-xl shadow transition flex items-center space-x-2">
             <Users className="w-5 h-5" />
             <span>Open User Dashboard & Refer a Friend</span>
           </button>
           <button
             type="button"
             onClick={() => navigateTo('track')}
-            className="bg-[var(--sainex-primary)] text-white font-bold px-6 py-3.5 rounded-xl shadow hover:bg-blue-700 transition">
+            className="bg-[#0757D5] text-white font-bold px-6 py-3.5 rounded-xl shadow hover:bg-blue-700 transition">
             Track Application Status
           </button>
           <button
             type="button"
             onClick={() => navigateTo('documents')}
-            className="bg-slate-100 text-[var(--sainex-primary)] font-bold px-6 py-3.5 rounded-xl shadow hover:bg-slate-200 transition">
+            className="bg-slate-100 text-[#0757D5] font-bold px-6 py-3.5 rounded-xl shadow hover:bg-slate-200 transition">
             Upload Documents
           </button>
           <button
@@ -1997,15 +2019,15 @@ function ApplyPage({
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
       <div className="bg-white p-8 rounded-3xl shadow-md border border-blue-50">
-        <span className="text-xs font-bold uppercase tracking-wider text-[var(--sainex-primary)]">50% – 80% Monthly Subsidy Application</span>
-        <h1 className="text-3xl font-black text-[var(--sainex-ink)] mt-1">Apply for LED TV Subsidy, Exchange & Discount</h1>
+        <span className="text-xs font-bold uppercase tracking-wider text-[#0757D5]">50% – 80% Monthly Subsidy Application</span>
+        <h1 className="text-3xl font-black text-[#071B3A] mt-1">Apply for LED TV Subsidy, Exchange & Discount</h1>
         <p className="text-slate-600 text-sm mt-1">
           Choose any model from {products.length || 108}+ LED TVs (24" to 85"), select 50%–80% subsidy & 8–12 month payout duration.
         </p>
       </div>
 
       {/* Live Monthly Subsidy Summary Card */}
-      <div className="bg-gradient-to-r from-[var(--sainex-ink)] to-[var(--sainex-primary)] text-white p-6 rounded-3xl shadow-lg grid grid-cols-2 sm:grid-cols-4 gap-4">
+      <div className="bg-gradient-to-r from-[#071B3A] to-[#0757D5] text-white p-6 rounded-3xl shadow-lg grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div>
           <span className="text-[11px] font-bold uppercase text-cyan-200">TV Offer Price</span>
           <div className="text-2xl font-black mt-0.5">₹{activePrice.toLocaleString()}</div>
@@ -2034,44 +2056,44 @@ function ApplyPage({
         <form onSubmit={handleSubmit} className="space-y-8">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
-              <label className="block text-sm font-bold text-[var(--sainex-ink)] mb-2">Full Name *</label>
+              <label className="block text-sm font-bold text-[#071B3A] mb-2">Full Name *</label>
               <input
                 type="text"
                 required
                 placeholder="Enter your full name"
                 value={formData.fullName}
                 onChange={e => setFormData({ ...formData, fullName: e.target.value })}
-                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[var(--sainex-primary)] text-sm font-semibold"
+                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold"
               />
             </div>
             <div>
-              <label className="block text-sm font-bold text-[var(--sainex-ink)] mb-2">Mobile Number *</label>
+              <label className="block text-sm font-bold text-[#071B3A] mb-2">Mobile Number *</label>
               <input
                 type="tel"
                 required
                 placeholder="Enter 10-digit mobile number"
                 value={formData.mobile}
                 onChange={e => setFormData({ ...formData, mobile: e.target.value })}
-                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[var(--sainex-primary)] text-sm font-semibold"
+                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold"
               />
             </div>
             <div>
-              <label className="block text-sm font-bold text-[var(--sainex-ink)] mb-2">Email Address *</label>
+              <label className="block text-sm font-bold text-[#071B3A] mb-2">Email Address *</label>
               <input
                 type="email"
                 required
                 placeholder="Enter email address"
                 value={formData.email}
                 onChange={e => setFormData({ ...formData, email: e.target.value })}
-                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[var(--sainex-primary)] text-sm font-semibold"
+                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold"
               />
             </div>
             <div>
-              <label className="block text-sm font-bold text-[var(--sainex-ink)] mb-2">Benefit Category *</label>
+              <label className="block text-sm font-bold text-[#071B3A] mb-2">Benefit Category *</label>
               <select
                 value={formData.applicationType}
                 onChange={e => setFormData({ ...formData, applicationType: e.target.value })}
-                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[var(--sainex-primary)] text-sm font-semibold bg-slate-50">
+                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold bg-slate-50">
                 <option value="50%-80% Monthly Subsidy">50%–80% Monthly Subsidy</option>
                 <option value="50%-80% Monthly Subsidy + Cashback">Monthly Subsidy + Instant Cashback</option>
                 <option value="Exchange Bonus + 80% Subsidy">Old TV Exchange Bonus + Subsidy</option>
@@ -2119,20 +2141,20 @@ function ApplyPage({
           </div>
 
           <div>
-            <label className="block text-sm font-bold text-[var(--sainex-ink)] mb-2">Complete Address *</label>
+            <label className="block text-sm font-bold text-[#071B3A] mb-2">Complete Address *</label>
             <textarea
               required
               rows={3}
               placeholder="House/Plot No, Street, Locality, Landmark"
               value={formData.address}
               onChange={e => setFormData({ ...formData, address: e.target.value })}
-              className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[var(--sainex-primary)] text-sm font-semibold"
+              className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold"
             ></textarea>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div>
-              <label className="block text-sm font-bold text-[var(--sainex-ink)] mb-2">State *</label>
+              <label className="block text-sm font-bold text-[#071B3A] mb-2">State *</label>
               <select
                 value={formData.state}
                 onChange={e => {
@@ -2143,31 +2165,31 @@ function ApplyPage({
                     district: nextState === 'Haryana' ? HARYANA_DISTRICTS[0] : MAHARASHTRA_DISTRICTS[0]
                   });
                 }}
-                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[var(--sainex-primary)] text-sm font-semibold bg-slate-50">
+                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold bg-slate-50">
                 <option value="Maharashtra">Maharashtra</option>
                 <option value="Haryana">Haryana</option>
               </select>
             </div>
             <div>
-              <label className="block text-sm font-bold text-[var(--sainex-ink)] mb-2">District *</label>
+              <label className="block text-sm font-bold text-[#071B3A] mb-2">District *</label>
               <select
                 value={formData.district}
                 onChange={e => setFormData({ ...formData, district: e.target.value })}
-                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[var(--sainex-primary)] text-sm font-semibold bg-slate-50">
+                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold bg-slate-50">
                 {(formData.state === 'Haryana' ? HARYANA_DISTRICTS : MAHARASHTRA_DISTRICTS).map(d => (
                   <option key={d} value={d}>{d}</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="block text-sm font-bold text-[var(--sainex-ink)] mb-2">PIN Code *</label>
+              <label className="block text-sm font-bold text-[#071B3A] mb-2">PIN Code *</label>
               <input
                 type="text"
                 required
                 placeholder="6-digit PIN"
                 value={formData.pincode}
                 onChange={e => setFormData({ ...formData, pincode: e.target.value })}
-                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[var(--sainex-primary)] text-sm font-semibold"
+                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold"
               />
             </div>
           </div>
@@ -2180,7 +2202,7 @@ function ApplyPage({
                   type="button"
                   key={sz}
                   onClick={() => setSizeFilter(sz)}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold ${sizeFilter === sz ? 'bg-[var(--sainex-primary)] text-white' : 'bg-slate-100 text-slate-700'}`}>
+                  className={`px-3 py-1 rounded-lg text-xs font-bold ${sizeFilter === sz ? 'bg-[#0757D5] text-white' : 'bg-slate-100 text-slate-700'}`}>
                   {sz}
                 </button>
               ))}
@@ -2188,11 +2210,11 @@ function ApplyPage({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div>
-                <label className="block text-sm font-bold text-[var(--sainex-ink)] mb-2">Selected Offer *</label>
+                <label className="block text-sm font-bold text-[#071B3A] mb-2">Selected Offer *</label>
                 <select
                   value={formData.selectedItem}
                   onChange={e => setFormData({ ...formData, selectedItem: e.target.value })}
-                  className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[var(--sainex-primary)] text-sm font-semibold bg-slate-50">
+                  className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold bg-slate-50">
                   {offers.length > 0 ? (
                     offers.map(o => (
                       <option key={o.id} value={o.title}>{o.size ? `[${o.size}] ` : ''}{o.title}</option>
@@ -2203,13 +2225,13 @@ function ApplyPage({
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-bold text-[var(--sainex-ink)] mb-2">
+                <label className="block text-sm font-bold text-[#071B3A] mb-2">
                   LED TV Model ({filteredModels.length} Models) *
                 </label>
                 <select
                   value={formData.tvModel}
                   onChange={e => setFormData({ ...formData, tvModel: e.target.value })}
-                  className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[var(--sainex-primary)] text-sm font-semibold bg-slate-50">
+                  className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold bg-slate-50">
                   {filteredModels.length > 0 ? (
                     filteredModels.map(p => (
                       <option key={p.id} value={p.name}>
@@ -2222,23 +2244,23 @@ function ApplyPage({
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-bold text-[var(--sainex-ink)] mb-2">Purchase / Booking Date *</label>
+                <label className="block text-sm font-bold text-[#071B3A] mb-2">Purchase / Booking Date *</label>
                 <input
                   type="date"
                   required
                   value={formData.purchaseDate}
                   onChange={e => setFormData({ ...formData, purchaseDate: e.target.value })}
-                  className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[var(--sainex-primary)] text-sm font-semibold"
+                  className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold"
                 />
               </div>
               <div>
-                <label className="block text-sm font-bold text-[var(--sainex-ink)] mb-2">Purchase Invoice Number *</label>
+                <label className="block text-sm font-bold text-[#071B3A] mb-2">Purchase Invoice Number *</label>
                 <input
                   type="text"
                   required
                   value={formData.purchaseInvoiceDetails}
                   onChange={e => setFormData({ ...formData, purchaseInvoiceDetails: e.target.value })}
-                  className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[var(--sainex-primary)] text-sm font-semibold"
+                  className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold"
                 />
               </div>
             </div>
@@ -2246,17 +2268,17 @@ function ApplyPage({
 
           {/* Attach Supporting Documents */}
           <div className="bg-blue-50/60 border border-blue-100 rounded-2xl p-6 space-y-4">
-            <h3 className="font-bold text-[var(--sainex-ink)] text-sm flex items-center space-x-2">
-              <FileText className="w-4 h-4 text-[var(--sainex-primary)]" />
+            <h3 className="font-bold text-[#071B3A] text-sm flex items-center space-x-2">
+              <FileText className="w-4 h-4 text-[#0757D5]" />
               <span>Attach Documents (Optional — JPG, PNG, PDF up to 5MB)</span>
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {['Purchase Invoice', 'Address Proof', 'ID / Exchange Proof'].map(docType => {
                 const attached = attachedDocs.find(d => d.type === docType);
                 return (
-                  <div key={docType} className="bg-white border border-slate-200 rounded-xl p-4 hover:border-[var(--sainex-primary)] transition space-y-2">
+                  <div key={docType} className="bg-white border border-slate-200 rounded-xl p-4 hover:border-[#0757D5] transition space-y-2">
                     <label className="cursor-pointer block">
-                      <span className="block text-xs font-bold text-[var(--sainex-ink)] mb-1">{docType}</span>
+                      <span className="block text-xs font-bold text-[#071B3A] mb-1">{docType}</span>
                       <span className="text-xs text-slate-500 block truncate">
                         {attached ? `Attached: ${attached.name} (${attached.size})` : 'Click to choose file'}
                       </span>
@@ -2300,14 +2322,14 @@ function ApplyPage({
               placeholder="e.g. SNX-REF-123456"
               value={formData.referralCode}
               onChange={e => setFormData({ ...formData, referralCode: e.target.value.toUpperCase() })}
-              className="sm:w-60 p-3.5 rounded-xl border border-amber-300 bg-white text-sm font-black uppercase text-[var(--sainex-ink)] focus:outline-none focus:border-[var(--sainex-primary)]"
+              className="sm:w-60 p-3.5 rounded-xl border border-amber-300 bg-white text-sm font-black uppercase text-[#071B3A] focus:outline-none focus:border-[#0757D5]"
             />
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-[var(--sainex-primary)] hover:bg-blue-700 text-white font-black py-5 rounded-2xl shadow-xl text-lg transition flex items-center justify-center space-x-3">
+            className="w-full bg-[#0757D5] hover:bg-blue-700 text-white font-black py-5 rounded-2xl shadow-xl text-lg transition flex items-center justify-center space-x-3">
             {loading
               ? <RefreshCw className="w-6 h-6 animate-spin" />
               : <span>Submit Application ({formData.subsidyPercent}% Subsidy • ₹{estimatedMonthlySubsidy.toLocaleString()}/mo × {formData.subsidyMonths} Mo)</span>}
@@ -2438,8 +2460,8 @@ function DocumentsPage({ navigateTo }: { navigateTo: (r: PublicRoute, opts?: App
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-12">
       {/* Header */}
       <div className="bg-white p-8 rounded-3xl shadow-md border border-blue-50 space-y-2">
-        <span className="text-xs font-bold uppercase tracking-wider text-[var(--sainex-primary)]">Checklist & Document Verification</span>
-        <h1 className="text-3xl font-black text-[var(--sainex-ink)]">Documents Required Before Application</h1>
+        <span className="text-xs font-bold uppercase tracking-wider text-[#0757D5]">Checklist & Document Verification</span>
+        <h1 className="text-3xl font-black text-[#071B3A]">Documents Required Before Application</h1>
         <p className="text-slate-600 text-sm leading-relaxed">
           Review this clear, icon-based checklist of required documents before starting your 50%–80% monthly subsidy application. Securely upload files below using your Application ID.
         </p>
@@ -2448,10 +2470,10 @@ function DocumentsPage({ navigateTo }: { navigateTo: (r: PublicRoute, opts?: App
       {/* Dedicated Icon-Based Checklist Section */}
       <div className="space-y-6">
         <div className="flex items-center justify-between">
-          <h2 className="text-2xl font-black text-[var(--sainex-ink)]">Official Document Checklist</h2>
+          <h2 className="text-2xl font-black text-[#071B3A]">Official Document Checklist</h2>
           <button
             onClick={() => navigateTo('apply')}
-            className="bg-[var(--sainex-primary)] hover:bg-blue-700 text-white text-xs font-bold px-5 py-2.5 rounded-xl shadow transition flex items-center space-x-1.5">
+            className="bg-[#0757D5] hover:bg-blue-700 text-white text-xs font-bold px-5 py-2.5 rounded-xl shadow transition flex items-center space-x-1.5">
             <span>Start Subsidy Application</span>
             <ArrowRight className="w-4 h-4" />
           </button>
@@ -2464,20 +2486,20 @@ function DocumentsPage({ navigateTo }: { navigateTo: (r: PublicRoute, opts?: App
               <div key={idx} className="bg-white p-7 rounded-3xl shadow-lg border border-blue-50 hover:border-blue-200 transition space-y-4 flex flex-col justify-between">
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <div className="w-12 h-12 rounded-2xl bg-blue-50 text-[var(--sainex-primary)] flex items-center justify-center shadow-inner">
+                    <div className="w-12 h-12 rounded-2xl bg-blue-50 text-[#0757D5] flex items-center justify-center shadow-inner">
                       <IconComponent className="w-6 h-6" />
                     </div>
                     <span className={`text-xs font-black px-3 py-1 rounded-xl ${doc.badge.includes('Mandatory') ? 'bg-amber-100 text-amber-900' : 'bg-blue-100 text-blue-900'}`}>
                       {doc.badge}
                     </span>
                   </div>
-                  <h3 className="text-lg font-black text-[var(--sainex-ink)]">{doc.title}</h3>
+                  <h3 className="text-lg font-black text-[#071B3A]">{doc.title}</h3>
                   <p className="text-slate-600 text-sm leading-relaxed">{doc.desc}</p>
                 </div>
 
                 <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-slate-500">
                   <span>Accepted Formats:</span>
-                  <span className="text-[var(--sainex-primary)] font-bold">{doc.formats}</span>
+                  <span className="text-[#0757D5] font-bold">{doc.formats}</span>
                 </div>
               </div>
             );
@@ -2488,30 +2510,30 @@ function DocumentsPage({ navigateTo }: { navigateTo: (r: PublicRoute, opts?: App
       {/* Document Upload Form */}
       <div className="bg-white p-8 lg:p-12 rounded-3xl shadow-xl border border-blue-100 space-y-8">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-[var(--sainex-primary)]">Secure Upload Portal</span>
-          <h2 className="text-2xl font-black text-[var(--sainex-ink)] mt-1">Upload Documents With Application ID</h2>
+          <span className="text-xs font-bold uppercase tracking-wider text-[#0757D5]">Secure Upload Portal</span>
+          <h2 className="text-2xl font-black text-[#071B3A] mt-1">Upload Documents With Application ID</h2>
           <p className="text-slate-600 text-sm mt-1">Already applied? Enter your Application ID and attach your documents below.</p>
         </div>
 
         <form onSubmit={handleUploadSubmit} className="space-y-6">
           <div>
-            <label className="block text-sm font-bold text-[var(--sainex-ink)] mb-2">Your Application ID *</label>
+            <label className="block text-sm font-bold text-[#071B3A] mb-2">Your Application ID *</label>
             <input
               type="text"
               required
               placeholder="e.g. SNX-2026-XXXX"
               value={applicationId}
               onChange={e => setApplicationId(e.target.value)}
-              className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[var(--sainex-primary)] font-bold text-sm"
+              className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] font-bold text-sm"
             />
           </div>
 
           <label className="border-2 border-dashed border-blue-300 bg-blue-50/50 rounded-3xl p-12 text-center space-y-4 block cursor-pointer hover:bg-blue-50 transition">
-            <div className="w-16 h-16 rounded-2xl bg-blue-100 text-[var(--sainex-primary)] flex items-center justify-center mx-auto">
+            <div className="w-16 h-16 rounded-2xl bg-blue-100 text-[#0757D5] flex items-center justify-center mx-auto">
               <Upload className="w-8 h-8" />
             </div>
             <div>
-              <h3 className="text-xl font-bold text-[var(--sainex-ink)]">Click to choose files</h3>
+              <h3 className="text-xl font-bold text-[#071B3A]">Click to choose files</h3>
               <p className="text-slate-500 text-sm mt-1">Supported: JPG, PNG, PDF (Max 5MB each)</p>
             </div>
             <input
@@ -2528,7 +2550,7 @@ function DocumentsPage({ navigateTo }: { navigateTo: (r: PublicRoute, opts?: App
 
           {selectedFiles.length > 0 && (
             <div className="bg-blue-50 border border-blue-200 p-4 rounded-2xl space-y-2 text-sm">
-              <span className="font-bold text-[var(--sainex-ink)] block">Selected Files:</span>
+              <span className="font-bold text-[#071B3A] block">Selected Files:</span>
               {selectedFiles.map((f, idx) => (
                 <div key={idx} className="flex items-center justify-between text-xs font-semibold text-slate-700 gap-2">
                   <span className="truncate">{f.name} ({f.size})</span>
@@ -2559,13 +2581,13 @@ function DocumentsPage({ navigateTo }: { navigateTo: (r: PublicRoute, opts?: App
           <div className="flex flex-col sm:flex-row gap-4">
             <button
               type="submit"
-              className="flex-grow bg-[var(--sainex-primary)] hover:bg-blue-700 text-white font-black py-4 rounded-xl shadow-lg transition">
+              className="flex-grow bg-[#0757D5] hover:bg-blue-700 text-white font-black py-4 rounded-xl shadow-lg transition">
               Upload & Attach Documents
             </button>
             <button
               type="button"
               onClick={() => navigateTo('track')}
-              className="bg-slate-100 hover:bg-slate-200 text-[var(--sainex-primary)] font-bold px-8 py-4 rounded-xl transition">
+              className="bg-slate-100 hover:bg-slate-200 text-[#0757D5] font-bold px-8 py-4 rounded-xl transition">
               Track Application
             </button>
           </div>
@@ -2626,7 +2648,7 @@ function TrackPage({
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
       <div className="bg-white p-8 rounded-3xl shadow-md border border-blue-50">
-        <h1 className="text-3xl font-black text-[var(--sainex-ink)]">Track Your Application</h1>
+        <h1 className="text-3xl font-black text-[#071B3A]">Track Your Application</h1>
         <p className="text-slate-600 text-sm mt-1">Check live verification status and your 50%–80% monthly subsidy schedule (8–12 months).</p>
       </div>
 
@@ -2640,12 +2662,12 @@ function TrackPage({
               placeholder="Enter your Application ID"
               value={searchId}
               onChange={e => setSearchId(e.target.value)}
-              className="w-full pl-12 pr-4 py-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[var(--sainex-primary)] font-bold text-sm"
+              className="w-full pl-12 pr-4 py-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] font-bold text-sm"
             />
           </div>
           <button
             type="submit"
-            className="bg-[var(--sainex-primary)] hover:bg-blue-700 text-white font-bold px-8 py-4 rounded-xl shadow transition">
+            className="bg-[#0757D5] hover:bg-blue-700 text-white font-bold px-8 py-4 rounded-xl shadow transition">
             Track Status
           </button>
         </form>
@@ -2661,11 +2683,11 @@ function TrackPage({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between bg-blue-50/60 p-6 rounded-2xl gap-4">
               <div>
                 <span className="text-xs font-bold text-slate-500 uppercase">Application ID</span>
-                <h3 className="text-2xl font-black text-[var(--sainex-primary)]">{appResult.id}</h3>
+                <h3 className="text-2xl font-black text-[#0757D5]">{appResult.id}</h3>
               </div>
               <div>
                 <span className="text-xs font-bold text-slate-500 uppercase">Applicant Name</span>
-                <p className="font-bold text-[var(--sainex-ink)]">{appResult.fullName}</p>
+                <p className="font-bold text-[#071B3A]">{appResult.fullName}</p>
               </div>
               <div>
                 <span className="text-xs font-bold text-slate-500 uppercase">Current Status</span>
@@ -2701,13 +2723,13 @@ function TrackPage({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center space-x-3">
                     <div className={`w-10 h-10 rounded-full text-white flex items-center justify-center font-bold shrink-0 ${
-                      appResult.status === 'Verified' ? 'bg-[var(--sainex-primary)]' : 'bg-red-600'
+                      appResult.status === 'Verified' ? 'bg-[#0757D5]' : 'bg-red-600'
                     }`}>
                       <Mail className="w-5 h-5" />
                     </div>
                     <div>
                       <h4 className={`font-black text-base ${
-                        appResult.status === 'Verified' ? 'text-[var(--sainex-ink)]' : 'text-red-950'
+                        appResult.status === 'Verified' ? 'text-[#071B3A]' : 'text-red-950'
                       }`}>
                         Automated Email Alert Dispatched ({appResult.status})
                       </h4>
@@ -2720,7 +2742,7 @@ function TrackPage({
                   </div>
                   <span className={`text-xs font-black px-3 py-1.5 rounded-full self-start sm:self-center ${
                     appResult.status === 'Verified'
-                      ? 'bg-cyan-200 text-[var(--sainex-ink)]'
+                      ? 'bg-cyan-200 text-[#071B3A]'
                       : 'bg-red-200 text-red-900'
                   }`}>
                     ✓ Email Delivered
@@ -2735,7 +2757,7 @@ function TrackPage({
                       .map((notif: any) => (
                         <div key={notif.id} className="bg-white p-4 rounded-2xl border border-slate-200 text-xs space-y-1">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-black text-[var(--sainex-ink)]">{notif.subject}</span>
+                            <span className="font-black text-[#071B3A]">{notif.subject}</span>
                             <span className="text-[11px] font-bold text-slate-500">
                               {new Date(notif.sentAt).toLocaleString()} • via {notif.deliveryType}
                             </span>
@@ -2790,7 +2812,7 @@ function TrackPage({
                   </div>
 
                   <div className="bg-white p-4 rounded-2xl border border-emerald-200 text-xs text-slate-700 font-mono space-y-1">
-                    <p className="font-bold text-[var(--sainex-ink)]">💬 WhatsApp Message Preview:</p>
+                    <p className="font-bold text-[#071B3A]">💬 WhatsApp Message Preview:</p>
                     <p>{waText}</p>
                   </div>
 
@@ -2893,21 +2915,21 @@ function TrackPage({
 
             <div className="bg-slate-50 p-6 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h4 className="font-bold text-[var(--sainex-ink)] text-sm mb-1">Admin Remarks</h4>
+                <h4 className="font-bold text-[#071B3A] text-sm mb-1">Admin Remarks</h4>
                 <p className="text-slate-600 text-sm">{appResult.adminRemarks}</p>
               </div>
               {navigateTo && (
                 <button
                   type="button"
                   onClick={() => navigateTo('documents')}
-                  className="bg-white border border-blue-200 hover:bg-blue-50 text-[var(--sainex-primary)] font-bold px-4 py-2.5 rounded-xl text-xs transition shrink-0">
+                  className="bg-white border border-blue-200 hover:bg-blue-50 text-[#0757D5] font-bold px-4 py-2.5 rounded-xl text-xs transition shrink-0">
                   Upload / Add Documents ({appResult.documentsCount || 0})
                 </button>
               )}
             </div>
 
             {onOpenDashboard && (
-              <div className="bg-gradient-to-r from-[var(--sainex-ink)] to-[var(--sainex-primary)] text-white p-6 rounded-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg">
+              <div className="bg-gradient-to-r from-[#071B3A] to-[#0757D5] text-white p-6 rounded-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg">
                 <div className="space-y-1">
                   <span className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center space-x-1.5">
                     <Users className="w-4 h-4" />
@@ -2919,7 +2941,7 @@ function TrackPage({
                 </div>
                 <button
                   onClick={() => onOpenDashboard(appResult.id)}
-                  className="bg-amber-400 hover:bg-amber-300 text-[var(--sainex-ink)] font-black px-6 py-3.5 rounded-xl shadow transition shrink-0 flex items-center space-x-2 text-sm">
+                  className="bg-amber-400 hover:bg-amber-300 text-[#071B3A] font-black px-6 py-3.5 rounded-xl shadow transition shrink-0 flex items-center space-x-2 text-sm">
                   <Gift className="w-4 h-4" />
                   <span>Open User Dashboard</span>
                 </button>
@@ -2940,6 +2962,8 @@ function UserDashboardPage({
   navigateTo,
   onProfileLoaded,
   customerSession,
+  firebaseUser,
+  authReady,
   onCustomerAuthSuccess,
   onCustomerLogout
 }: {
@@ -2947,6 +2971,8 @@ function UserDashboardPage({
   navigateTo: (r: PublicRoute, opts?: ApplyNavigationOptions) => void;
   onProfileLoaded?: (id: string) => void;
   customerSession: { token: string; user: { id: string; email: string; fullName?: string } } | null;
+  firebaseUser: FirebaseUser | null;
+  authReady: boolean;
   onCustomerAuthSuccess: (session: { token: string; user: { id: string; email: string; fullName?: string } }) => void;
   onCustomerLogout: () => void;
 }) {
@@ -2962,12 +2988,6 @@ function UserDashboardPage({
   const [copiedVoucherId, setCopiedVoucherId] = useState<string | null>(null);
   const [redeemingCode, setRedeemingCode] = useState<string | null>(null);
   const [leaderboardRefresh, setLeaderboardRefresh] = useState(0);
-
-  // Customer Auth States
-  const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
-  const [authFullName, setAuthFullName] = useState('');
-  const [authEmail, setAuthEmail] = useState('');
-  const [authPassword, setAuthPassword] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
 
   const loadProfile = async (queryStr: string) => {
@@ -3002,70 +3022,107 @@ function UserDashboardPage({
   }, [initialQuery]);
 
   useEffect(() => {
-    if (!customerSession?.token) {
+    if (!authReady || !customerSession?.token) {
       setUserApplications([]);
       return;
     }
-    fetch('/api/auth/me', {
-      headers: { Authorization: `Bearer ${customerSession.token}` }
-    })
-      .then(res => (res.ok ? res.json() : null))
-      .then(data => {
-        if (data && Array.isArray(data.applications)) {
-          setUserApplications(data.applications);
-          if (!initialQuery && data.applications.length > 0 && !profile) {
-            setProfile(data.applications[0]);
-            setReferralLinkGenerated(Boolean(data.applications[0].referralCode));
-            if (onProfileLoaded && data.applications[0].id) {
-              onProfileLoaded(data.applications[0].id);
-            }
-          }
-        }
+    let cancelled = false;
+    (async () => {
+      const serverAppsPromise = fetch('/api/auth/me', {
+        headers: { Authorization: `Bearer ${customerSession.token}` }
       })
-      .catch(() => {});
-  }, [customerSession?.token]);
+        .then(res => (res.ok ? res.json() : null))
+        .catch(() => null);
 
-  const handleCustomerAuth = async (e: React.FormEvent) => {
-    e.preventDefault();
+      const firestoreAppsPromise = firebaseUser?.uid
+        ? fetchMyFirestoreApplications(firebaseUser.uid).catch(() => [])
+        : Promise.resolve([]);
+
+      const [serverData, fsApps] = await Promise.all([serverAppsPromise, firestoreAppsPromise]);
+      if (cancelled) return;
+
+      const serverApps: any[] = Array.isArray(serverData?.applications) ? serverData.applications : [];
+      const seenIds = new Set(serverApps.map(a => String(a.id)));
+      const normalizedFsApps = (Array.isArray(fsApps) ? fsApps : [])
+        .filter((fa: any) => fa && fa.applicationId && !seenIds.has(String(fa.applicationId)))
+        .map((fa: any) => {
+          const pct = Number(fa.subsidyPercent) || 70;
+          const subsidyBonusCoins = pct >= 75 ? 1000 : 500;
+          const totalPoints = 250 + 1000 + subsidyBonusCoins;
+          return {
+            id: fa.applicationId,
+            fullName: fa.fullName,
+            mobile: fa.mobile,
+            email: fa.email,
+            district: fa.district,
+            state: fa.state,
+            status: fa.status || 'Submitted',
+            tvModel: fa.tvModel,
+            subsidyPercent: pct,
+            subsidyMonths: Number(fa.subsidyMonths) || 12,
+            monthlySubsidyAmount: Number(fa.monthlySubsidyAmount) || 0,
+            totalSubsidyAmount: Number(fa.totalSubsidyAmount) || 0,
+            tier: totalPoints >= 1000 ? 'Silver Member' : 'Bronze Member',
+            tierInfo: { name: totalPoints >= 1000 ? 'Silver' : 'Bronze' },
+            totalPoints,
+            availablePoints: totalPoints,
+            redeemedPoints: 0,
+            referralCode: fa.referralCode || `SNX-REF-${String(fa.applicationId).slice(-6)}`,
+            referralsCount: 0,
+            referralBonusPoints: 0,
+            referredFriends: [],
+            redeemedCoupons: [],
+            breakdown: {
+              signupBonus: 250,
+              purchaseCoins: 1000,
+              subsidyBonusCoins,
+              referralBonusPoints: 0,
+              welcomeReferralBonus: 0,
+            },
+            redeemableCoupons: [
+              { code: 'SAINEX100', discount: '₹100 OFF', pointsRequired: 200 },
+              { code: 'SAINEX500', discount: '₹500 OFF', pointsRequired: 800 },
+              { code: 'SAINEX1500', discount: '₹1,500 OFF', pointsRequired: 2000 }
+            ]
+          };
+        });
+
+      const merged = [...serverApps, ...normalizedFsApps];
+      setUserApplications(merged);
+      if (!initialQuery && merged.length > 0 && !profile) {
+        setProfile(merged[0]);
+        setReferralLinkGenerated(Boolean(merged[0].referralCode));
+        if (onProfileLoaded && merged[0].id) {
+          onProfileLoaded(merged[0].id);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, customerSession?.token, firebaseUser?.uid]);
+
+  const handleGoogleSignIn = async () => {
     setAuthLoading(true);
     setErrorMsg('');
     setActionMsg('');
     try {
-      const endpoint = authMode === 'signup' ? '/api/auth/signup' : '/api/auth/login';
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: authEmail,
-          password: authPassword,
-          fullName: authFullName
-        })
+      const user = await signInWithGooglePopup();
+      await syncFirebaseUserProfile(user);
+      const idToken = await user.getIdToken();
+      onCustomerAuthSuccess({
+        token: idToken,
+        user: {
+          id: user.uid,
+          email: user.email || '',
+          fullName: user.displayName || user.email?.split('@')[0] || 'Sainex Customer',
+        },
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setErrorMsg(data.error || 'Authentication failed.');
-        return;
+      setActionMsg(`Signed in with Google as ${user.displayName || user.email}!`);
+    } catch (err: any) {
+      if (err?.code !== 'auth/popup-closed-by-user') {
+        setErrorMsg(err?.message || 'Could not complete Google Sign-In.');
       }
-      if (data.token && data.user) {
-        onCustomerAuthSuccess({ token: data.token, user: data.user });
-        setAuthPassword('');
-        const apps = Array.isArray(data.applications) ? data.applications : [];
-        setUserApplications(apps);
-        if (apps.length > 0) {
-          setProfile(apps[0]);
-          setReferralLinkGenerated(Boolean(apps[0].referralCode));
-          if (onProfileLoaded && apps[0].id) onProfileLoaded(apps[0].id);
-        }
-        setActionMsg(
-          authMode === 'signup'
-            ? `Account created & signed in as ${data.user.email}!`
-            : `Welcome back, ${data.user.fullName || data.user.email}!`
-        );
-      } else if (data.error) {
-        setActionMsg(data.error);
-      }
-    } catch {
-      setErrorMsg('Network error during authentication.');
     } finally {
       setAuthLoading(false);
     }
@@ -3087,6 +3144,8 @@ function UserDashboardPage({
         setReferralLinkGenerated(true);
         setLeaderboardRefresh(prev => prev + 1);
         setActionMsg(regenerate ? 'Generated a brand-new unique referral link!' : 'Your unique referral link is ready to share!');
+      } else {
+        setErrorMsg(data.error || 'Could not generate referral link.');
       }
     } catch {
       setErrorMsg('Failed to generate referral link.');
@@ -3126,9 +3185,9 @@ function UserDashboardPage({
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
-      <div className="bg-gradient-to-r from-[var(--sainex-ink)] via-[var(--sainex-soft)] to-[var(--sainex-primary)] text-white p-8 rounded-3xl shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+      <div className="bg-gradient-to-r from-[#071B3A] via-[#0B2D66] to-[#0757D5] text-white p-8 rounded-3xl shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="space-y-2">
-          <span className="bg-amber-400 text-[var(--sainex-ink)] text-xs font-black px-3 py-1 rounded-full uppercase tracking-wider inline-flex items-center space-x-1.5">
+          <span className="bg-amber-400 text-[#071B3A] text-xs font-black px-3 py-1 rounded-full uppercase tracking-wider inline-flex items-center space-x-1.5">
             <Award className="w-3.5 h-3.5" />
             <span>Applicant Rewards & Referral Hub</span>
           </span>
@@ -3151,12 +3210,12 @@ function UserDashboardPage({
             placeholder="Application ID, Mobile, or Email"
             value={lookupInput}
             onChange={e => setLookupInput(e.target.value)}
-            className="px-4 py-3.5 rounded-xl bg-white text-[var(--sainex-ink)] text-sm font-bold focus:outline-none sm:w-64"
+            className="px-4 py-3.5 rounded-xl bg-white text-[#071B3A] text-sm font-bold focus:outline-none sm:w-64"
           />
           <button
             type="submit"
             disabled={loading}
-            className="bg-amber-400 hover:bg-amber-300 text-[var(--sainex-ink)] font-black px-6 py-3.5 rounded-xl shadow transition flex items-center justify-center space-x-2 text-sm">
+            className="bg-amber-400 hover:bg-amber-300 text-[#071B3A] font-black px-6 py-3.5 rounded-xl shadow transition flex items-center justify-center space-x-2 text-sm">
             {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
             <span>Load Dashboard</span>
           </button>
@@ -3166,11 +3225,11 @@ function UserDashboardPage({
       {customerSession && (
         <div className="bg-white border border-blue-200 px-6 py-4 rounded-2xl shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-50 text-[var(--sainex-primary)] flex items-center justify-center font-black">
+            <div className="w-10 h-10 rounded-xl bg-blue-50 text-[#0757D5] flex items-center justify-center font-black">
               {(customerSession.user.fullName || customerSession.user.email)[0]?.toUpperCase()}
             </div>
             <div>
-              <div className="text-sm font-black text-[var(--sainex-ink)]">
+              <div className="text-sm font-black text-[#071B3A]">
                 {customerSession.user.fullName || 'Sainex Customer'}
               </div>
               <div className="text-xs font-semibold text-slate-500">
@@ -3189,14 +3248,19 @@ function UserDashboardPage({
                 }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
                   profile?.id === appItem.id
-                    ? 'bg-[var(--sainex-primary)] text-white border-[var(--sainex-primary)]'
-                    : 'bg-slate-50 text-[var(--sainex-ink)] border-slate-200 hover:bg-blue-50'
+                    ? 'bg-[#0757D5] text-white border-[#0757D5]'
+                    : 'bg-slate-50 text-[#071B3A] border-slate-200 hover:bg-blue-50'
                 }`}>
                 {appItem.id}
               </button>
             ))}
             <button
-              onClick={() => {
+              onClick={async () => {
+                try {
+                  await signOutFirebaseUser();
+                } catch {
+                  // ignore signOut errors
+                }
                 setProfile(null);
                 onCustomerLogout();
                 setActionMsg('Signed out successfully.');
@@ -3225,82 +3289,50 @@ function UserDashboardPage({
       {!profile ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {!customerSession && (
-            <div className="bg-white p-8 rounded-3xl shadow-lg border border-blue-100 space-y-5">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xl font-black text-[var(--sainex-ink)] flex items-center space-x-2">
-                  {authMode === 'login' ? <LogIn className="w-5 h-5 text-[var(--sainex-primary)]" /> : <UserPlus className="w-5 h-5 text-[var(--sainex-primary)]" />}
-                  <span>{authMode === 'login' ? 'Customer Sign In' : 'Create Customer Account'}</span>
+            <div className="bg-white p-8 rounded-3xl shadow-lg border border-blue-100 flex flex-col justify-between space-y-6">
+              <div className="space-y-2">
+                <span className="inline-flex items-center space-x-1.5 bg-blue-50 text-[#0757D5] text-[11px] font-black px-3 py-1 rounded-full uppercase tracking-wider">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>Firebase Cloud Sync</span>
+                </span>
+                <h2 className="text-xl font-black text-[#071B3A] flex items-center space-x-2">
+                  <LogIn className="w-5 h-5 text-[#0757D5]" />
+                  <span>Customer Google Sign-In</span>
                 </h2>
-                <div className="flex bg-slate-100 p-1 rounded-xl text-xs font-bold">
-                  <button
-                    type="button"
-                    onClick={() => { setAuthMode('login'); setErrorMsg(''); }}
-                    className={`px-3 py-1.5 rounded-lg transition ${authMode === 'login' ? 'bg-white text-[var(--sainex-primary)] shadow-sm' : 'text-slate-600'}`}>
-                    Sign In
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setAuthMode('signup'); setErrorMsg(''); }}
-                    className={`px-3 py-1.5 rounded-lg transition ${authMode === 'signup' ? 'bg-white text-[var(--sainex-primary)] shadow-sm' : 'text-slate-600'}`}>
-                    Sign Up
-                  </button>
+                <p className="text-sm text-slate-600 leading-relaxed">
+                  Sign in securely with your Google account to save your Sainex LED TV subsidy applications, loyalty rewards, and referral links across devices.
+                </p>
+              </div>
+
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2 text-xs text-slate-600">
+                <div className="flex items-center space-x-2 font-bold text-[#071B3A]">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>Instant Firestore sync for submitted applications</span>
+                </div>
+                <div className="flex items-center space-x-2 font-bold text-[#071B3A]">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>Automatic linking by verified Google email address</span>
                 </div>
               </div>
 
-              <form onSubmit={handleCustomerAuth} className="space-y-4">
-                {authMode === 'signup' && (
-                  <div>
-                    <label className="block text-xs font-bold text-slate-600 uppercase mb-1">Full Name</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Enter your full name"
-                      value={authFullName}
-                      onChange={e => setAuthFullName(e.target.value)}
-                      className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm font-semibold text-[var(--sainex-ink)] focus:outline-none focus:border-[var(--sainex-primary)]"
-                    />
-                  </div>
-                )}
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1">Email Address</label>
-                  <input
-                    type="email"
-                    required
-                    placeholder="you@example.com"
-                    value={authEmail}
-                    onChange={e => setAuthEmail(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm font-semibold text-[var(--sainex-ink)] focus:outline-none focus:border-[var(--sainex-primary)]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1">Password</label>
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    placeholder="Minimum 6 characters"
-                    value={authPassword}
-                    onChange={e => setAuthPassword(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm font-semibold text-[var(--sainex-ink)] focus:outline-none focus:border-[var(--sainex-primary)]"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={authLoading}
-                  className="w-full bg-[var(--sainex-primary)] hover:bg-blue-700 text-white font-bold py-3.5 rounded-xl shadow transition text-sm flex items-center justify-center space-x-2">
-                  {authLoading && <RefreshCw className="w-4 h-4 animate-spin" />}
-                  <span>{authMode === 'login' ? 'Sign In to Dashboard' : 'Create Account & Continue'}</span>
-                </button>
-              </form>
+              <button
+                type="button"
+                disabled={authLoading}
+                onClick={handleGoogleSignIn}
+                className="w-full bg-[#0757D5] hover:bg-blue-700 text-white font-bold py-3.5 px-5 rounded-xl shadow transition text-sm flex items-center justify-center space-x-2.5"
+              >
+                {authLoading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <LogIn className="w-4 h-4" />}
+                <span>{authLoading ? 'Connecting to Google...' : 'Continue with Google'}</span>
+              </button>
             </div>
           )}
 
           <div className={`bg-white p-8 sm:p-10 rounded-3xl shadow-lg border border-blue-100 text-center flex flex-col justify-center space-y-5 ${customerSession ? 'lg:col-span-2' : ''}`}>
-            <div className="w-16 h-16 rounded-2xl bg-blue-50 text-[var(--sainex-primary)] flex items-center justify-center mx-auto">
+            <div className="w-16 h-16 rounded-2xl bg-blue-50 text-[#0757D5] flex items-center justify-center mx-auto">
               <Users className="w-8 h-8" />
             </div>
             <div className="max-w-lg mx-auto space-y-2">
-              <h2 className="text-2xl font-black text-[var(--sainex-ink)]">
+              <h2 className="text-2xl font-black text-[#071B3A]">
                 {customerSession ? 'No Subsidy Application Linked Yet' : 'Access Your Applicant Dashboard'}
               </h2>
               <p className="text-sm text-slate-600">
@@ -3312,7 +3344,7 @@ function UserDashboardPage({
             <div className="flex flex-wrap justify-center gap-3 pt-2">
               <button
                 onClick={() => navigateTo('apply')}
-                className="bg-[var(--sainex-primary)] hover:bg-blue-700 text-white font-bold px-6 py-3 rounded-xl shadow transition text-sm">
+                className="bg-[#0757D5] hover:bg-blue-700 text-white font-bold px-6 py-3 rounded-xl shadow transition text-sm">
                 New Application (Earn Instant Points)
               </button>
             </div>
@@ -3363,8 +3395,8 @@ function UserDashboardPage({
                 desc: 'VIP Savings Tier — Unlocks ₹1,500 OFF mega vouchers, priority delivery & bonus exchange perks.'
               },
               Platinum: {
-                badgeCls: 'bg-cyan-200 text-[var(--sainex-ink)] border border-white',
-                cardAccent: 'from-[var(--sainex-ink)] via-[var(--sainex-primary)] to-cyan-600',
+                badgeCls: 'bg-cyan-200 text-[#071B3A] border border-white',
+                cardAccent: 'from-[#071B3A] via-[#0757D5] to-cyan-600',
                 range: '3,500+ pts',
                 desc: 'Elite Factory Ambassador — Maximum rewards priority, VIP warranty support & mega vouchers.'
               }
@@ -3397,8 +3429,8 @@ function UserDashboardPage({
                         <span>{tierName}</span>
                       </span>
                     </div>
-                    <h3 className="text-xl font-black text-[var(--sainex-ink)]">{profile.fullName}</h3>
-                    <p className="text-xs font-bold text-[var(--sainex-primary)]">{profile.id} • {profile.status}</p>
+                    <h3 className="text-xl font-black text-[#071B3A]">{profile.fullName}</h3>
+                    <p className="text-xs font-bold text-[#0757D5]">{profile.id} • {profile.status}</p>
                     <p className="text-xs text-slate-600">{profile.tvModel}</p>
                   </div>
 
@@ -3416,7 +3448,7 @@ function UserDashboardPage({
                     </p>
                   </div>
 
-                  <div className="bg-gradient-to-br from-amber-400 to-orange-500 text-[var(--sainex-ink)] p-6 rounded-3xl shadow-md space-y-2">
+                  <div className="bg-gradient-to-br from-amber-400 to-orange-500 text-[#071B3A] p-6 rounded-3xl shadow-md space-y-2">
                     <span className="text-xs font-black uppercase tracking-wider">Referral Rewards Earned</span>
                     <div className="text-4xl font-black">+{profile.referralBonusPoints || 0} pts</div>
                     <p className="text-xs font-bold">
@@ -3439,7 +3471,7 @@ function UserDashboardPage({
                             <span>{tierName} Member ({activeMeta.range})</span>
                           </span>
                           {nextTierName && (
-                            <span className="text-xs font-bold text-[var(--sainex-primary)]">
+                            <span className="text-xs font-bold text-[#0757D5]">
                               {pointsToNext.toLocaleString()} pts to {nextTierName}
                             </span>
                           )}
@@ -3449,13 +3481,13 @@ function UserDashboardPage({
                     </div>
 
                     <div className="w-full lg:w-72 space-y-1.5 shrink-0">
-                      <div className="flex justify-between text-xs font-bold text-[var(--sainex-ink)]">
+                      <div className="flex justify-between text-xs font-bold text-[#071B3A]">
                         <span>{tierName}</span>
                         <span>{nextTierName ? `${totalPts.toLocaleString()} / ${nextTierPts?.toLocaleString()} pts` : 'Max Tier Unlocked'}</span>
                       </div>
                       <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
                         <div
-                          className="h-full bg-gradient-to-r from-[var(--sainex-primary)] to-emerald-500 rounded-full transition-all duration-500"
+                          className="h-full bg-gradient-to-r from-[#0757D5] to-emerald-500 rounded-full transition-all duration-500"
                           style={{ width: `${progressPct}%` }}
                         />
                       </div>
@@ -3471,7 +3503,7 @@ function UserDashboardPage({
                           key={t.key}
                           className={`p-4 rounded-2xl border transition space-y-2 ${
                             isCurrent
-                              ? 'bg-blue-50/70 border-[var(--sainex-primary)] ring-2 ring-blue-200 shadow-sm'
+                              ? 'bg-blue-50/70 border-[#0757D5] ring-2 ring-blue-200 shadow-sm'
                               : 'bg-slate-50 border-slate-200'
                           }`}
                         >
@@ -3480,10 +3512,10 @@ function UserDashboardPage({
                               {t.key}
                             </span>
                             {isCurrent && (
-                              <span className="text-[10px] font-black uppercase text-[var(--sainex-primary)]">Active Badge</span>
+                              <span className="text-[10px] font-black uppercase text-[#0757D5]">Active Badge</span>
                             )}
                           </div>
-                          <div className="text-xs font-black text-[var(--sainex-ink)]">{t.threshold}</div>
+                          <div className="text-xs font-black text-[#071B3A]">{t.threshold}</div>
                           <p className="text-xs text-slate-600 leading-relaxed">{t.summary}</p>
                         </div>
                       );
@@ -3498,11 +3530,11 @@ function UserDashboardPage({
           <div className="bg-white p-8 rounded-3xl shadow-xl border-2 border-blue-200 space-y-6">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-5">
               <div className="space-y-1">
-                <span className="bg-blue-100 text-[var(--sainex-primary)] text-xs font-black px-3 py-1 rounded-full uppercase tracking-wider inline-flex items-center space-x-1.5">
+                <span className="bg-blue-100 text-[#0757D5] text-xs font-black px-3 py-1 rounded-full uppercase tracking-wider inline-flex items-center space-x-1.5">
                   <Users className="w-3.5 h-3.5" />
                   <span>Refer a Friend Program</span>
                 </span>
-                <h2 className="text-2xl font-black text-[var(--sainex-ink)] mt-2">
+                <h2 className="text-2xl font-black text-[#071B3A] mt-2">
                   Invite Friends & Earn +500 Bonus Loyalty Points Each
                 </h2>
                 <p className="text-sm text-slate-600 max-w-2xl">
@@ -3513,7 +3545,7 @@ function UserDashboardPage({
               <button
                 onClick={() => handleGenerateReferralLink(referralLinkGenerated)}
                 disabled={generatingLink}
-                className="bg-[var(--sainex-primary)] hover:bg-blue-700 text-white font-black px-6 py-3.5 rounded-xl shadow-lg transition flex items-center justify-center space-x-2 shrink-0 text-sm">
+                className="bg-[#0757D5] hover:bg-blue-700 text-white font-black px-6 py-3.5 rounded-xl shadow-lg transition flex items-center justify-center space-x-2 shrink-0 text-sm">
                 {generatingLink ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Link2 className="w-4 h-4" />}
                 <span>{referralLinkGenerated ? 'Generate New Unique Link' : 'Generate Unique Referral Link'}</span>
               </button>
@@ -3522,8 +3554,8 @@ function UserDashboardPage({
             {referralLinkGenerated && uniqueReferralUrl && (
               <div className="bg-blue-50/70 border border-blue-200 p-6 rounded-2xl space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <span className="text-xs font-black uppercase tracking-wider text-[var(--sainex-ink)]">
-                    Your Unique Referral Code: <span className="text-[var(--sainex-primary)] font-mono text-sm">{profile.referralCode}</span>
+                  <span className="text-xs font-black uppercase tracking-wider text-[#071B3A]">
+                    Your Unique Referral Code: <span className="text-[#0757D5] font-mono text-sm">{profile.referralCode}</span>
                   </span>
                   <span className="text-xs font-bold text-emerald-700 bg-emerald-100 px-3 py-1 rounded-full w-fit">
                     Active • +500 Pts Per Friend
@@ -3536,7 +3568,7 @@ function UserDashboardPage({
                     readOnly
                     value={uniqueReferralUrl}
                     aria-label="Unique Referral Link"
-                    className="flex-grow px-4 py-3.5 rounded-xl border border-blue-200 bg-white font-mono text-xs sm:text-sm font-bold text-[var(--sainex-ink)]"
+                    className="flex-grow px-4 py-3.5 rounded-xl border border-blue-200 bg-white font-mono text-xs sm:text-sm font-bold text-[#071B3A]"
                   />
                   <button
                     type="button"
@@ -3545,7 +3577,7 @@ function UserDashboardPage({
                       setCopiedLink(true);
                       setTimeout(() => setCopiedLink(false), 2500);
                     }}
-                    className="bg-[var(--sainex-ink)] hover:bg-slate-800 text-white font-bold px-5 py-3.5 rounded-xl shadow transition flex items-center justify-center space-x-2 text-xs sm:text-sm shrink-0">
+                    className="bg-[#071B3A] hover:bg-slate-800 text-white font-bold px-5 py-3.5 rounded-xl shadow transition flex items-center justify-center space-x-2 text-xs sm:text-sm shrink-0">
                     {copiedLink ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
                     <span>{copiedLink ? 'Copied Link!' : 'Copy Referral Link'}</span>
                   </button>
@@ -3575,7 +3607,7 @@ function UserDashboardPage({
 
             {/* Referral Activity History */}
             <div className="space-y-3">
-              <h3 className="text-sm font-black uppercase tracking-wider text-[var(--sainex-ink)]">
+              <h3 className="text-sm font-black uppercase tracking-wider text-[#071B3A]">
                 Referred Friends & Earned Bonus Points ({profile.referralsCount || 0})
               </h3>
               {Array.isArray(profile.referredFriends) && profile.referredFriends.length > 0 ? (
@@ -3583,7 +3615,7 @@ function UserDashboardPage({
                   {profile.referredFriends.map((rf: any, idx: number) => (
                     <div key={idx} className="bg-emerald-50 border border-emerald-200 p-4 rounded-2xl flex items-center justify-between text-xs">
                       <div>
-                        <span className="font-black text-[var(--sainex-ink)] block">{rf.friendName}</span>
+                        <span className="font-black text-[#071B3A] block">{rf.friendName}</span>
                         <span className="text-slate-500">{rf.applicationId} • {rf.date}</span>
                       </div>
                       <span className="bg-emerald-600 text-white font-black px-2.5 py-1 rounded-lg">
@@ -3603,22 +3635,22 @@ function UserDashboardPage({
           {/* Loyalty Points Breakdown & Coupon Redemption */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
             <div className="bg-white p-7 rounded-3xl shadow-lg border border-blue-100 space-y-4">
-              <h3 className="text-lg font-black text-[var(--sainex-ink)] flex items-center space-x-2">
-                <Sparkles className="w-5 h-5 text-[var(--sainex-primary)]" />
+              <h3 className="text-lg font-black text-[#071B3A] flex items-center space-x-2">
+                <Sparkles className="w-5 h-5 text-[#0757D5]" />
                 <span>Points Earning Breakdown</span>
               </h3>
               <div className="space-y-3 text-sm">
                 <div className="flex justify-between p-3 rounded-xl bg-slate-50">
                   <span className="font-semibold text-slate-600">Application Signup Bonus</span>
-                  <span className="font-black text-[var(--sainex-ink)]">+{profile.breakdown?.signupBonus || 250} pts</span>
+                  <span className="font-black text-[#071B3A]">+{profile.breakdown?.signupBonus || 250} pts</span>
                 </div>
                 <div className="flex justify-between p-3 rounded-xl bg-slate-50">
                   <span className="font-semibold text-slate-600">TV Purchase Coins (5% Value)</span>
-                  <span className="font-black text-[var(--sainex-ink)]">+{profile.breakdown?.purchaseCoins || 0} pts</span>
+                  <span className="font-black text-[#071B3A]">+{profile.breakdown?.purchaseCoins || 0} pts</span>
                 </div>
                 <div className="flex justify-between p-3 rounded-xl bg-slate-50">
                   <span className="font-semibold text-slate-600">Subsidy Tier Bonus ({profile.subsidyPercent}%)</span>
-                  <span className="font-black text-[var(--sainex-ink)]">+{profile.breakdown?.subsidyBonusCoins || 0} pts</span>
+                  <span className="font-black text-[#071B3A]">+{profile.breakdown?.subsidyBonusCoins || 0} pts</span>
                 </div>
                 <div className="flex justify-between p-3 rounded-xl bg-amber-50 border border-amber-200">
                   <span className="font-bold text-amber-900">Refer a Friend Bonus ({profile.referralsCount || 0} referrals)</span>
@@ -3634,7 +3666,7 @@ function UserDashboardPage({
             </div>
 
             <div className="bg-white p-7 rounded-3xl shadow-lg border border-blue-100 space-y-4">
-              <h3 className="text-lg font-black text-[var(--sainex-ink)] flex items-center space-x-2">
+              <h3 className="text-lg font-black text-[#071B3A] flex items-center space-x-2">
                 <Gift className="w-5 h-5 text-emerald-600" />
                 <span>Redeem Points for Future Discounts</span>
               </h3>
@@ -3644,9 +3676,9 @@ function UserDashboardPage({
                   return (
                     <div key={coupon.code} className="p-4 rounded-2xl border border-slate-200 flex items-center justify-between gap-3">
                       <div>
-                        <span className="font-black text-[var(--sainex-ink)] text-base block">{coupon.discount}</span>
+                        <span className="font-black text-[#071B3A] text-base block">{coupon.discount}</span>
                         <span className="text-xs text-slate-500 font-semibold">
-                          Code: <span className="font-mono text-[var(--sainex-primary)]">{coupon.code}</span> • {coupon.pointsRequired} pts
+                          Code: <span className="font-mono text-[#0757D5]">{coupon.code}</span> • {coupon.pointsRequired} pts
                         </span>
                       </div>
                       <button
@@ -3713,7 +3745,15 @@ function UserDashboardPage({
 // ----------------------------------------------------------------------
 // CONTACT US & FEEDBACK PAGE
 // ----------------------------------------------------------------------
-function ContactPage({ siteConfig, onOpenLiveChat }: { siteConfig: any; onOpenLiveChat?: () => void }) {
+function ContactPage({
+  siteConfig,
+  firebaseUser,
+  onOpenLiveChat
+}: {
+  siteConfig: any;
+  firebaseUser?: FirebaseUser | null;
+  onOpenLiveChat?: () => void;
+}) {
   const [form, setForm] = useState({ name: '', email: '', mobile: '', message: '' });
   const [sent, setSent] = useState(false);
   const [sending, setSending] = useState(false);
@@ -3740,6 +3780,19 @@ function ContactPage({ siteConfig, onOpenLiveChat }: { siteConfig: any; onOpenLi
         setContactError(data.error || 'Could not send message. Please check all fields.');
         return;
       }
+      if (firebaseUser) {
+        try {
+          await saveEnquiryToFirestore(firebaseUser, {
+            name: form.name,
+            email: form.email,
+            mobile: form.mobile,
+            enquiryType: 'Contact',
+            message: form.message,
+          });
+        } catch (fsErr) {
+          console.error('Firestore enquiry sync notice:', fsErr);
+        }
+      }
       setSent(true);
       setForm({ name: '', email: '', mobile: '', message: '' });
     } catch {
@@ -3754,6 +3807,7 @@ function ContactPage({ siteConfig, onOpenLiveChat }: { siteConfig: any; onOpenLi
     setFeedbackSending(true);
     setFeedbackError('');
     try {
+      const feedbackMsg = `[Rating: ${feedbackForm.rating}/5 Stars] Feedback: ${feedbackForm.feedback}`;
       const res = await fetch('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -3761,13 +3815,26 @@ function ContactPage({ siteConfig, onOpenLiveChat }: { siteConfig: any; onOpenLi
           name: feedbackForm.name,
           email: 'feedback@sainexcustomer.in',
           mobile: '',
-          message: `[Rating: ${feedbackForm.rating}/5 Stars] Feedback: ${feedbackForm.feedback}`
+          message: feedbackMsg
         })
       });
       const data = await res.json();
       if (!res.ok) {
         setFeedbackError(data.error || 'Could not submit feedback.');
         return;
+      }
+      if (firebaseUser) {
+        try {
+          await saveEnquiryToFirestore(firebaseUser, {
+            name: feedbackForm.name,
+            email: firebaseUser.email || 'feedback@sainexcustomer.in',
+            mobile: '',
+            enquiryType: 'Feedback',
+            message: feedbackMsg,
+          });
+        } catch (fsErr) {
+          console.error('Firestore feedback sync notice:', fsErr);
+        }
       }
       setFeedbackSent(true);
       setFeedbackForm({ name: '', rating: '5', feedback: '' });
@@ -3784,13 +3851,13 @@ function ContactPage({ siteConfig, onOpenLiveChat }: { siteConfig: any; onOpenLi
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-12">
       <div className="bg-white p-8 rounded-3xl shadow-md border border-blue-50">
-        <h1 className="text-3xl font-black text-[var(--sainex-ink)]">Contact Us & Customer Feedback</h1>
+        <h1 className="text-3xl font-black text-[#071B3A]">Contact Us & Customer Feedback</h1>
         <p className="text-slate-600 text-sm mt-1">We are here to help you at Sainex LED TV Manufacturing Point, Pune, Maharashtra with 50%–80% monthly subsidies, exchange deals, and 108+ LED TV inquiries. Share your feedback below!</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         <div className="bg-white p-8 lg:p-12 rounded-3xl shadow-xl border border-blue-100 space-y-8">
-          <h2 className="text-2xl font-black text-[var(--sainex-ink)]">Send Us a Message</h2>
+          <h2 className="text-2xl font-black text-[#071B3A]">Send Us a Message</h2>
           {sent ? (
             <div className="bg-emerald-50 border border-emerald-200 p-6 rounded-2xl text-emerald-800 font-bold space-y-4">
               <p>Thank you! Your message has been sent to our support desk.</p>
@@ -3809,50 +3876,50 @@ function ContactPage({ siteConfig, onOpenLiveChat }: { siteConfig: any; onOpenLi
                 </div>
               )}
               <div>
-                <label className="block text-sm font-bold text-[var(--sainex-ink)] mb-2">Your Name *</label>
+                <label className="block text-sm font-bold text-[#071B3A] mb-2">Your Name *</label>
                 <input
                   type="text"
                   required
                   value={form.name}
                   onChange={e => setForm({ ...form, name: e.target.value })}
-                  className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[var(--sainex-primary)] text-sm font-semibold"
+                  className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold"
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-bold text-[var(--sainex-ink)] mb-2">Email *</label>
+                  <label className="block text-sm font-bold text-[#071B3A] mb-2">Email *</label>
                   <input
                     type="email"
                     required
                     value={form.email}
                     onChange={e => setForm({ ...form, email: e.target.value })}
-                    className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[var(--sainex-primary)] text-sm font-semibold"
+                    className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-bold text-[var(--sainex-ink)] mb-2">Mobile Number</label>
+                  <label className="block text-sm font-bold text-[#071B3A] mb-2">Mobile Number</label>
                   <input
                     type="tel"
                     value={form.mobile}
                     onChange={e => setForm({ ...form, mobile: e.target.value })}
-                    className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[var(--sainex-primary)] text-sm font-semibold"
+                    className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold"
                   />
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-bold text-[var(--sainex-ink)] mb-2">Message *</label>
+                <label className="block text-sm font-bold text-[#071B3A] mb-2">Message *</label>
                 <textarea
                   required
                   rows={4}
                   value={form.message}
                   onChange={e => setForm({ ...form, message: e.target.value })}
-                  className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[var(--sainex-primary)] text-sm font-semibold"
+                  className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold"
                 ></textarea>
               </div>
               <button
                 type="submit"
                 disabled={sending}
-                className="w-full bg-[var(--sainex-primary)] hover:bg-blue-700 disabled:opacity-60 text-white font-bold py-4 rounded-xl shadow transition">
+                className="w-full bg-[#0757D5] hover:bg-blue-700 disabled:opacity-60 text-white font-bold py-4 rounded-xl shadow transition">
                 {sending ? 'Sending Message...' : 'Send Message'}
               </button>
             </form>
@@ -3861,34 +3928,34 @@ function ContactPage({ siteConfig, onOpenLiveChat }: { siteConfig: any; onOpenLi
 
         <div className="space-y-6">
           <div className="bg-white p-8 rounded-3xl shadow-xl border border-blue-100 space-y-6">
-            <h3 className="text-xl font-black text-[var(--sainex-ink)]">Helpline & Information</h3>
+            <h3 className="text-xl font-black text-[#071B3A]">Helpline & Information</h3>
             <div className="space-y-4 text-sm text-slate-700">
               <a href={`tel:${siteConfig.contactPhone}`} className="flex items-center space-x-4 p-4 rounded-2xl bg-blue-50 hover:bg-blue-100 transition">
-                <Phone className="w-6 h-6 text-[var(--sainex-primary)]" />
+                <Phone className="w-6 h-6 text-[#0757D5]" />
                 <div>
                   <span className="block text-xs text-slate-500 font-bold uppercase">Toll Free Helpline</span>
-                  <span className="font-black text-lg text-[var(--sainex-ink)]">{siteConfig.contactPhone}</span>
+                  <span className="font-black text-lg text-[#071B3A]">{siteConfig.contactPhone}</span>
                 </div>
               </a>
               <a href={`mailto:${siteConfig.contactEmail}`} className="flex items-center space-x-4 p-4 rounded-2xl bg-blue-50 hover:bg-blue-100 transition">
-                <Mail className="w-6 h-6 text-[var(--sainex-primary)]" />
+                <Mail className="w-6 h-6 text-[#0757D5]" />
                 <div>
                   <span className="block text-xs text-slate-500 font-bold uppercase">Support Email</span>
-                  <span className="font-black text-[var(--sainex-ink)]">{siteConfig.contactEmail}</span>
+                  <span className="font-black text-[#071B3A]">{siteConfig.contactEmail}</span>
                 </div>
               </a>
               <div className="flex items-center space-x-4 p-4 rounded-2xl bg-blue-50">
-                <MapPin className="w-6 h-6 text-[var(--sainex-primary)]" />
+                <MapPin className="w-6 h-6 text-[#0757D5]" />
                 <div>
                   <span className="block text-xs text-slate-500 font-bold uppercase">Office Location</span>
-                  <span className="font-black text-[var(--sainex-ink)]">{siteConfig.contactAddress}</span>
+                  <span className="font-black text-[#071B3A]">{siteConfig.contactAddress}</span>
                 </div>
               </div>
             </div>
           </div>
 
           {/* Live Chat Support Card */}
-          <div className="bg-gradient-to-r from-blue-900 to-[var(--sainex-primary)] text-white p-6 rounded-3xl shadow-xl space-y-4">
+          <div className="bg-gradient-to-r from-blue-900 to-[#0757D5] text-white p-6 rounded-3xl shadow-xl space-y-4">
             <h4 className="font-black text-white text-base flex items-center space-x-2">
               <Sparkles className="w-5 h-5 text-amber-300" />
               <span>Need Immediate Assistance?</span>
@@ -3901,7 +3968,7 @@ function ContactPage({ siteConfig, onOpenLiveChat }: { siteConfig: any; onOpenLi
               onClick={() => {
                 if (onOpenLiveChat) onOpenLiveChat();
               }}
-              className="bg-amber-400 hover:bg-amber-300 text-[var(--sainex-ink)] font-black px-6 py-3.5 rounded-xl shadow-lg transition flex items-center justify-center space-x-2 w-full text-sm">
+              className="bg-amber-400 hover:bg-amber-300 text-[#071B3A] font-black px-6 py-3.5 rounded-xl shadow-lg transition flex items-center justify-center space-x-2 w-full text-sm">
               <MessageCircle className="w-5 h-5" />
               <span>Open Live Chat Support</span>
             </button>
@@ -3910,8 +3977,8 @@ function ContactPage({ siteConfig, onOpenLiveChat }: { siteConfig: any; onOpenLi
           {/* Haryana Service Coverage Map Card */}
           <div className="bg-white p-6 rounded-3xl shadow-xl border border-blue-100 space-y-4">
             <div className="flex items-center justify-between">
-              <h4 className="font-black text-[var(--sainex-ink)] text-base flex items-center space-x-2">
-                <MapPin className="w-5 h-5 text-[var(--sainex-primary)]" />
+              <h4 className="font-black text-[#071B3A] text-base flex items-center space-x-2">
+                <MapPin className="w-5 h-5 text-[#0757D5]" />
                 <span>Haryana Service Coverage Map</span>
               </h4>
               <span className="bg-emerald-100 text-emerald-800 text-[11px] font-black px-2.5 py-1 rounded-full">
@@ -3919,7 +3986,7 @@ function ContactPage({ siteConfig, onOpenLiveChat }: { siteConfig: any; onOpenLi
               </span>
             </div>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Displaying statewide delivery hubs and subsidy verification centers across Gurgaon, Faridabad, Panipat, Ambala, Hisar, Rohtak, and all Haryana districts.
+              Displaying statewide delivery hubs and subsidy verification centers across Gurgaon, Faridabad, Panipat, Ambala, Hisar, Rohtak, Kaithal, and all Haryana districts.
             </p>
             <div className="rounded-2xl overflow-hidden shadow-md border border-blue-200">
               <img
@@ -3933,8 +4000,8 @@ function ContactPage({ siteConfig, onOpenLiveChat }: { siteConfig: any; onOpenLi
 
           {/* Social Media Sharing Card */}
           <div className="bg-white p-6 rounded-3xl shadow-xl border border-blue-100 space-y-4">
-            <h4 className="font-black text-[var(--sainex-ink)] text-base flex items-center space-x-2">
-              <Share2 className="w-5 h-5 text-[var(--sainex-primary)]" />
+            <h4 className="font-black text-[#071B3A] text-base flex items-center space-x-2">
+              <Share2 className="w-5 h-5 text-[#0757D5]" />
               <span>Share Portal with Friends & Family</span>
             </h4>
             <p className="text-xs text-slate-600 leading-relaxed">
@@ -3982,9 +4049,9 @@ function ContactPage({ siteConfig, onOpenLiveChat }: { siteConfig: any; onOpenLi
       </div>
 
       {/* Dedicated Customer Feedback & Rating Section at the Very Bottom */}
-      <div className="bg-gradient-to-br from-[var(--sainex-ink)] to-[var(--sainex-primary)] text-white p-8 lg:p-12 rounded-3xl shadow-xl space-y-6">
+      <div className="bg-gradient-to-br from-[#071B3A] to-[#0757D5] text-white p-8 lg:p-12 rounded-3xl shadow-xl space-y-6">
         <div className="max-w-2xl">
-          <span className="bg-amber-400 text-[var(--sainex-ink)] text-xs font-black px-3 py-1.5 rounded-lg uppercase tracking-wider">
+          <span className="bg-amber-400 text-[#071B3A] text-xs font-black px-3 py-1.5 rounded-lg uppercase tracking-wider">
             We Value Your Experience
           </span>
           <h2 className="text-2xl lg:text-3xl font-black mt-2">Submit Your Customer Feedback</h2>
@@ -4019,7 +4086,7 @@ function ContactPage({ siteConfig, onOpenLiveChat }: { siteConfig: any; onOpenLi
                   placeholder="Enter your name"
                   value={feedbackForm.name}
                   onChange={e => setFeedbackForm({ ...feedbackForm, name: e.target.value })}
-                  className="w-full p-4 rounded-xl bg-white/90 text-[var(--sainex-ink)] text-sm font-semibold focus:outline-none"
+                  className="w-full p-4 rounded-xl bg-white/90 text-[#071B3A] text-sm font-semibold focus:outline-none"
                 />
               </div>
               <div>
@@ -4027,7 +4094,7 @@ function ContactPage({ siteConfig, onOpenLiveChat }: { siteConfig: any; onOpenLi
                 <select
                   value={feedbackForm.rating}
                   onChange={e => setFeedbackForm({ ...feedbackForm, rating: e.target.value })}
-                  className="w-full p-4 rounded-xl bg-white/90 text-[var(--sainex-ink)] text-sm font-bold focus:outline-none">
+                  className="w-full p-4 rounded-xl bg-white/90 text-[#071B3A] text-sm font-bold focus:outline-none">
                   <option value="5">★★★★★ (5/5 Stars - Excellent)</option>
                   <option value="4">★★★★☆ (4/5 Stars - Very Good)</option>
                   <option value="3">★★★☆☆ (3/5 Stars - Good)</option>
@@ -4044,13 +4111,13 @@ function ContactPage({ siteConfig, onOpenLiveChat }: { siteConfig: any; onOpenLi
                 placeholder="Tell us about your LED TV model, monthly subsidy payout, or factory service..."
                 value={feedbackForm.feedback}
                 onChange={e => setFeedbackForm({ ...feedbackForm, feedback: e.target.value })}
-                className="w-full p-4 rounded-xl bg-white/90 text-[var(--sainex-ink)] text-sm font-semibold focus:outline-none"
+                className="w-full p-4 rounded-xl bg-white/90 text-[#071B3A] text-sm font-semibold focus:outline-none"
               ></textarea>
             </div>
             <button
               type="submit"
               disabled={feedbackSending}
-              className="bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-[var(--sainex-ink)] font-black px-8 py-4 rounded-xl shadow-lg transition text-base">
+              className="bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-[#071B3A] font-black px-8 py-4 rounded-xl shadow-lg transition text-base">
               {feedbackSending ? 'Submitting...' : 'Submit Customer Feedback'}
             </button>
           </form>
@@ -4066,7 +4133,7 @@ function ContactPage({ siteConfig, onOpenLiveChat }: { siteConfig: any; onOpenLi
 function PrivacyPage({ siteConfig }: { siteConfig: any }) {
   return (
     <div className="max-w-4xl mx-auto px-4 py-12 space-y-6 bg-white my-12 rounded-3xl shadow-lg border">
-      <h1 className="text-3xl font-black text-[var(--sainex-ink)]">Privacy Policy</h1>
+      <h1 className="text-3xl font-black text-[#071B3A]">Privacy Policy</h1>
       <p className="text-slate-600 text-sm leading-relaxed">
         {siteConfig.brandName} {siteConfig.brandSub} respects your privacy and is committed to protecting your personal data. All data submitted is encrypted and securely stored for monthly subsidy, cashback, and exchange verification purposes only.
       </p>
@@ -4077,7 +4144,7 @@ function PrivacyPage({ siteConfig }: { siteConfig: any }) {
 function TermsPage({ siteConfig }: { siteConfig: any }) {
   return (
     <div className="max-w-4xl mx-auto px-4 py-12 space-y-6 bg-white my-12 rounded-3xl shadow-lg border">
-      <h1 className="text-3xl font-black text-[var(--sainex-ink)]">Terms and Conditions</h1>
+      <h1 className="text-3xl font-black text-[#071B3A]">Terms and Conditions</h1>
       <p className="text-slate-600 text-sm leading-relaxed">
         By accessing {siteConfig.brandName} ({siteConfig.brandSub}), you agree to abide by all verification guidelines of Sainex LED TV Manufacturing Point, Pune, Maharashtra regarding LED TV monthly subsidy plans (50%–80% over 8–12 months), cashback benefits, exchange deals, and product catalog applications.
       </p>

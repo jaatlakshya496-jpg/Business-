@@ -1,15 +1,9 @@
 {
-  "version": 2,
-  "builds": [
-    {
-      "src": "server.ts",
-      "use": "@vercel/node"
-    }
-  ],
-  "routes": [
-    {
-      "src": "/(.*)",
-      "dest": "server.ts"
-    }
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/admin", "destination": "https://sainex-led-tv.onrender.com/admin" },
+    { "source": "/admin/:path*", "destination": "https://sainex-led-tv.onrender.com/admin/:path*" },
+    { "source": "/api/:path*", "destination": "https://sainex-led-tv.onrender.com/api/:path*" },
+    { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

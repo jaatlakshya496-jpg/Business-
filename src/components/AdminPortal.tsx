@@ -18,8 +18,9 @@ interface AdminPortalProps {
 export default function AdminPortal({ onExitToPublic, onSiteConfigUpdated, onCatalogUpdated }: AdminPortalProps) {
   const [token, setToken] = useState<string | null>(null);
   const [adminEmail, setAdminEmail] = useState<string>('');
-  const [authStatus, setAuthStatus] = useState<{ configured: boolean; envPasscodeActive: boolean; adminEmail: string | null } | null>(null);
+  const [authStatus, setAuthStatus] = useState<{ configured: boolean; envPasscodeActive: boolean; adminEmail: string | null; githubLogin?: boolean; passcodeLogin?: boolean } | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [sessionChecking, setSessionChecking] = useState(true);
   const [authError, setAuthError] = useState('');
 
   const [emailInput, setEmailInput] = useState('');
@@ -35,6 +36,20 @@ export default function AdminPortal({ onExitToPublic, onSiteConfigUpdated, onCat
       })
       .catch(() => setAuthError('Unable to reach server.'))
       .finally(() => setAuthLoading(false));
+  }, []);
+
+  // GitHub sign-in: the server keeps the owner signed in with a cookie; trade it for the admin token.
+  useEffect(() => {
+    fetch('/api/admin/session')
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (data?.token) {
+          setToken(data.token);
+          setAdminEmail(data.admin?.email || '');
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => setSessionChecking(false));
   }, []);
 
   const handleClaim = async (e: React.FormEvent) => {
@@ -86,7 +101,7 @@ export default function AdminPortal({ onExitToPublic, onSiteConfigUpdated, onCat
     }
   };
 
-  if (authLoading) {
+  if (authLoading || sessionChecking) {
     return (
       <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center">
         <RefreshCw className="w-8 h-8 animate-spin text-cyan-400" />
@@ -94,10 +109,27 @@ export default function AdminPortal({ onExitToPublic, onSiteConfigUpdated, onCat
     );
   }
 
+  if (!token && authStatus?.githubLogin) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-[#071B3A] via-slate-950 to-[#071B3A] flex items-center justify-center px-4 py-12">
+        <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-8 shadow-2xl space-y-6 text-white text-center">
+          <h1 className="text-2xl font-black tracking-tight">Private Sainex Admin Portal</h1>
+          <p className="text-xs text-slate-400">Owner-only access. Sign in with the owner's GitHub account to continue.</p>
+          <a
+            href="/api/admin/github/login"
+            className="w-full inline-flex items-center justify-center bg-[#0757D5] hover:bg-blue-600 text-white py-3.5 rounded-xl font-bold text-sm transition"
+          >
+            Sign in with GitHub
+          </a>
+        </div>
+      </div>
+    );
+  }
+
   if (!token) {
     const needsClaim = authStatus && !authStatus.configured && !authStatus.envPasscodeActive;
     return (
-      <div className="min-h-screen bg-gradient-to-br from-[var(--sainex-ink)] via-slate-950 to-[var(--sainex-ink)] flex items-center justify-center px-4 py-12">
+      <div className="min-h-screen bg-gradient-to-br from-[#071B3A] via-slate-950 to-[#071B3A] flex items-center justify-center px-4 py-12">
         <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-8 shadow-2xl space-y-6 text-white">
           <div className="text-center space-y-2">
             <img
@@ -133,7 +165,7 @@ export default function AdminPortal({ onExitToPublic, onSiteConfigUpdated, onCat
                   placeholder="Enter your owner email"
                   value={emailInput}
                   onChange={e => setEmailInput(e.target.value)}
-                  className="w-full p-3.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-[var(--sainex-accent)]"
+                  className="w-full p-3.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-[#00A6E8]"
                 />
               </div>
               <div>
@@ -145,7 +177,7 @@ export default function AdminPortal({ onExitToPublic, onSiteConfigUpdated, onCat
                   placeholder="Minimum 6 characters"
                   value={passwordInput}
                   onChange={e => setPasswordInput(e.target.value)}
-                  className="w-full p-3.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-[var(--sainex-accent)]"
+                  className="w-full p-3.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-[#00A6E8]"
                 />
               </div>
               <div>
@@ -157,12 +189,12 @@ export default function AdminPortal({ onExitToPublic, onSiteConfigUpdated, onCat
                   placeholder="Re-enter password"
                   value={confirmPasswordInput}
                   onChange={e => setConfirmPasswordInput(e.target.value)}
-                  className="w-full p-3.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-[var(--sainex-accent)]"
+                  className="w-full p-3.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-[#00A6E8]"
                 />
               </div>
               <button
                 type="submit"
-                className="w-full bg-gradient-to-r from-[var(--sainex-primary)] to-[var(--sainex-accent)] hover:opacity-95 text-white font-black py-3.5 rounded-xl shadow-lg transition">
+                className="w-full bg-gradient-to-r from-[#0757D5] to-[#00A6E8] hover:opacity-95 text-white font-black py-3.5 rounded-xl shadow-lg transition">
                 Claim & Open Admin Portal
               </button>
             </form>
@@ -177,7 +209,7 @@ export default function AdminPortal({ onExitToPublic, onSiteConfigUpdated, onCat
                     placeholder="Enter admin email"
                     value={emailInput}
                     onChange={e => setEmailInput(e.target.value)}
-                    className="w-full p-3.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-[var(--sainex-accent)]"
+                    className="w-full p-3.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-[#00A6E8]"
                   />
                 </div>
               )}
@@ -191,12 +223,12 @@ export default function AdminPortal({ onExitToPublic, onSiteConfigUpdated, onCat
                   placeholder="Enter password"
                   value={passwordInput}
                   onChange={e => setPasswordInput(e.target.value)}
-                  className="w-full p-3.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-[var(--sainex-accent)]"
+                  className="w-full p-3.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-[#00A6E8]"
                 />
               </div>
               <button
                 type="submit"
-                className="w-full bg-gradient-to-r from-[var(--sainex-primary)] to-[var(--sainex-accent)] hover:opacity-95 text-white font-black py-3.5 rounded-xl shadow-lg transition">
+                className="w-full bg-gradient-to-r from-[#0757D5] to-[#00A6E8] hover:opacity-95 text-white font-black py-3.5 rounded-xl shadow-lg transition">
                 Sign In to Admin Portal
               </button>
             </form>
@@ -217,7 +249,10 @@ export default function AdminPortal({ onExitToPublic, onSiteConfigUpdated, onCat
     <AuthenticatedAdminDashboard
       token={token}
       adminEmail={adminEmail}
-      onLogout={() => setToken(null)}
+      onLogout={() => {
+        fetch('/api/admin/logout', { method: 'POST' }).catch(() => undefined);
+        setToken(null);
+      }}
       onExitToPublic={onExitToPublic}
       onSiteConfigUpdated={onSiteConfigUpdated}
       onCatalogUpdated={onCatalogUpdated}
@@ -254,11 +289,12 @@ function AuthenticatedAdminDashboard({
   // Email Notification Service States
   const [emailConfig, setEmailConfig] = useState<any>({
     enabled: true,
-    ownerEmail: adminEmail || 'jaatlakshya496@gmail.com',
+    ownerEmail: adminEmail || 'lakshyagamer6067@gmail.com',
     secondaryEmail: '',
     notifyOnNewApplication: true,
     notifyHighSubsidy: true,
     notifyOnStatusUpdate: true,
+    notifyOnContactForm: true,
     senderName: 'Sainex LED TV Manufacturing Alerts',
     senderEmail: 'alerts@sainexledtv.in',
     smtpHost: '',
@@ -266,8 +302,8 @@ function AuthenticatedAdminDashboard({
     smtpUser: '',
     smtpPassword: '',
     smtpSecure: false,
-    resendApiKey: '',
-    resendFromEmail: ''
+    externalConfigured: false,
+    activeTransport: 'None'
   });
   const [emailLogs, setEmailLogs] = useState<any[]>([]);
   const [selectedEmailLog, setSelectedEmailLog] = useState<any | null>(null);
@@ -371,6 +407,10 @@ function AuthenticatedAdminDashboard({
         onLogout();
         return;
       }
+      if (!res.ok) {
+        if (notify) showToast('Sync failed. Please try again.');
+        return;
+      }
       const data = await res.json();
       setStats(data.stats || {});
       setApplications(data.applications || []);
@@ -449,7 +489,7 @@ function AuthenticatedAdminDashboard({
                 showToast(`📧 Automatic email alert sent to ${payload.recipient}!`);
               } else if (eventName === 'application_updated') {
                 setApplications(prev => prev.map(a => (a.id === payload.id ? payload : a)));
-                if (selectedApp?.id === payload.id) setSelectedApp(payload);
+                setSelectedApp((prev: any) => (prev?.id === payload.id ? payload : prev));
               } else if (eventName === 'new_message') {
                 setMessages(prev => [payload, ...prev]);
                 setStats((prev: any) => ({
@@ -504,16 +544,22 @@ function AuthenticatedAdminDashboard({
           subsidyMonths: nextMo
         })
       });
-      if (res.ok) {
-        const updated = await res.json();
-        setApplications(prev => prev.map(a => (a.id === id ? updated : a)));
-        if (selectedApp?.id === id) setSelectedApp(updated);
+      if (res.status === 401) {
+        onLogout();
+        return;
+      }
+      const data = await res.json().catch(() => null);
+      if (res.ok && data) {
+        setApplications(prev => prev.map(a => (a.id === id ? data : a)));
+        setSelectedApp((prev: any) => (prev?.id === id ? data : prev));
         fetchOverview();
-        if (updated.latestEmailNotification) {
-          showToast(`Application ${id} updated (${nextStatus}) • Automated email sent to ${updated.email}`);
+        if (data.latestEmailNotification) {
+          showToast(`Application ${id} updated (${nextStatus}) • Automated email sent to ${data.email}`);
         } else {
           showToast(`Application ${id} updated (${nextStatus})`);
         }
+      } else {
+        showToast(data?.error || 'Could not update application.');
       }
     } catch {
       showToast('Failed to update application.');
@@ -526,11 +572,18 @@ function AuthenticatedAdminDashboard({
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` }
       });
+      if (res.status === 401) {
+        onLogout();
+        return;
+      }
       if (res.ok) {
         setApplications(prev => prev.filter(a => a.id !== id));
-        if (selectedApp?.id === id) setSelectedApp(null);
+        setSelectedApp((prev: any) => (prev?.id === id ? null : prev));
         fetchOverview();
         showToast(`Application ${id} deleted.`);
+      } else {
+        const data = await res.json().catch(() => null);
+        showToast(data?.error || 'Could not delete application.');
       }
     } catch {
       showToast('Failed to delete application.');
@@ -548,11 +601,17 @@ function AuthenticatedAdminDashboard({
         },
         body: JSON.stringify(siteConfig)
       });
-      if (res.ok) {
-        const saved = await res.json();
-        setSiteConfig(saved);
-        onSiteConfigUpdated(saved);
+      if (res.status === 401) {
+        onLogout();
+        return;
+      }
+      const data = await res.json().catch(() => null);
+      if (res.ok && data) {
+        setSiteConfig(data);
+        onSiteConfigUpdated(data);
         showToast('Website structure & content saved live!');
+      } else {
+        showToast(data?.error || 'Could not save site structure.');
       }
     } catch {
       showToast('Failed to save site structure.');
@@ -573,7 +632,12 @@ function AuthenticatedAdminDashboard({
       });
       const data = await res.json();
       if (res.ok) {
-        showToast('Email alert preferences saved successfully!');
+        if (data.config) setEmailConfig(data.config);
+        showToast(
+          data.config?.externalConfigured
+            ? `Email alert preferences saved! (${data.config.activeTransport} delivery active)`
+            : 'Preferences saved! Add Gmail App Password under SMTP below to deliver to your inbox.'
+        );
       } else {
         showToast(data.error || 'Failed to save email settings.');
       }
@@ -600,7 +664,7 @@ function AuthenticatedAdminDashboard({
         if (data.log) {
           setEmailLogs(prev => [data.log, ...prev]);
         }
-        showToast(`Test alert email dispatched to ${emailConfig.ownerEmail}!`);
+        showToast(data.message || `Test alert email dispatched to ${emailConfig.ownerEmail}!`);
       } else {
         showToast(data.error || 'Failed to dispatch test alert.');
       }
@@ -622,13 +686,15 @@ function AuthenticatedAdminDashboard({
         },
         body: JSON.stringify(newOffer)
       });
-      if (res.ok) {
-        const created = await res.json();
-        const nextOffers = [created, ...offers];
+      const data = await res.json().catch(() => null);
+      if (res.ok && data) {
+        const nextOffers = [data, ...offers];
         setOffers(nextOffers);
         onCatalogUpdated(nextOffers, products);
         setNewOffer({ ...newOffer, title: '', model: '', description: '' });
         showToast('New offer added to live website!');
+      } else {
+        showToast(data?.error || 'Could not add offer.');
       }
     } catch {
       showToast('Error adding offer.');
@@ -814,7 +880,7 @@ function AuthenticatedAdminDashboard({
   return (
     <div className="min-h-screen bg-slate-950 text-white flex flex-col lg:flex-row">
       {/* Sidebar */}
-      <aside className="w-full lg:w-72 bg-[var(--sainex-ink)] p-6 space-y-6 border-b lg:border-b-0 lg:border-r border-slate-800 shrink-0 flex flex-col justify-between">
+      <aside className="w-full lg:w-72 bg-[#071B3A] p-4 lg:p-6 space-y-4 lg:space-y-6 border-b lg:border-b-0 lg:border-r border-slate-800 shrink-0 flex flex-col justify-between">
         <div className="space-y-6">
           <div className="flex items-center space-x-3">
             <img
@@ -834,7 +900,7 @@ function AuthenticatedAdminDashboard({
             <span>{streamConnected ? 'Live Instant Alerts Active' : 'Connecting Live Feed...'}</span>
           </div>
 
-          <nav className="space-y-1.5 text-sm font-semibold">
+          <nav className="flex lg:block gap-2 lg:gap-0 overflow-x-auto lg:overflow-visible pb-2 lg:pb-0 lg:space-y-1.5 text-sm font-semibold">
             {[
               { id: 'dashboard', name: 'Live Overview', icon: BarChart3 },
               { id: 'applications', name: `Applications (${applications.length})`, icon: FileText },
@@ -851,7 +917,7 @@ function AuthenticatedAdminDashboard({
                 <button
                   key={item.id}
                   onClick={() => setActiveTab(item.id as any)}
-                  className={`w-full flex items-center space-x-3 px-4 py-3 rounded-xl transition text-left ${activeTab === item.id ? 'bg-[var(--sainex-primary)] text-white shadow-md' : 'hover:bg-slate-800/70 text-slate-300'}`}>
+                  className={`shrink-0 lg:shrink lg:w-full whitespace-nowrap flex items-center space-x-3 px-4 py-2.5 lg:py-3 rounded-xl transition text-left ${activeTab === item.id ? 'bg-[#0757D5] text-white shadow-md' : 'hover:bg-slate-800/70 text-slate-300'}`}>
                   <Icon className="w-4 h-4 shrink-0" />
                   <span className="truncate">{item.name}</span>
                 </button>
@@ -860,7 +926,7 @@ function AuthenticatedAdminDashboard({
           </nav>
         </div>
 
-        <div className="space-y-2 pt-6 border-t border-slate-800">
+        <div className="grid grid-cols-2 lg:grid-cols-1 gap-2 pt-4 lg:pt-6 border-t border-slate-800">
           <button
             onClick={() => setSoundEnabled(!soundEnabled)}
             className="w-full bg-slate-800/80 hover:bg-slate-800 text-slate-200 py-2.5 px-4 rounded-xl font-semibold text-xs flex items-center justify-between transition">
@@ -875,7 +941,7 @@ function AuthenticatedAdminDashboard({
           </button>
           <button
             onClick={onLogout}
-            className="w-full bg-red-500/15 hover:bg-red-500/25 text-red-300 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center space-x-2 transition">
+            className="col-span-2 lg:col-span-1 w-full bg-red-500/15 hover:bg-red-500/25 text-red-300 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center space-x-2 transition">
             <LogOut className="w-4 h-4" />
             <span>Lock & Sign Out</span>
           </button>
@@ -896,7 +962,7 @@ function AuthenticatedAdminDashboard({
           <div className="bg-gradient-to-r from-amber-500/20 via-blue-600/20 to-cyan-500/20 border-2 border-amber-400/60 rounded-3xl p-6 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between">
               <div className="flex items-center space-x-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-400 text-[var(--sainex-ink)] flex items-center justify-center animate-bounce">
+                <div className="w-10 h-10 rounded-xl bg-amber-400 text-[#071B3A] flex items-center justify-center animate-bounce">
                   <Bell className="w-5 h-5" />
                 </div>
                 <div>
@@ -930,7 +996,7 @@ function AuthenticatedAdminDashboard({
                 <div className="flex md:justify-end space-x-2">
                   <button
                     onClick={() => openApplicationDetails(alertApp)}
-                    className="bg-[var(--sainex-primary)] hover:bg-blue-600 text-white px-4 py-2 rounded-xl font-bold">
+                    className="bg-[#0757D5] hover:bg-blue-600 text-white px-4 py-2 rounded-xl font-bold">
                     Open Full Details
                   </button>
                 </div>
@@ -997,9 +1063,9 @@ function AuthenticatedAdminDashboard({
                 </div>
 
                 {/* Automatic Email Notification Service Quick Status Card */}
-                <div className="bg-gradient-to-r from-blue-950 via-slate-900 to-[var(--sainex-ink)] border border-blue-800/60 p-5 rounded-3xl flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-lg">
+                <div className="bg-gradient-to-r from-blue-950 via-slate-900 to-[#071B3A] border border-blue-800/60 p-5 rounded-3xl flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-lg">
                   <div className="flex items-center space-x-4">
-                    <div className="w-12 h-12 rounded-2xl bg-blue-600/20 text-[var(--sainex-accent)] flex items-center justify-center border border-blue-500/30 shrink-0">
+                    <div className="w-12 h-12 rounded-2xl bg-blue-600/20 text-[#00A6E8] flex items-center justify-center border border-blue-500/30 shrink-0">
                       <Mail className="w-6 h-6" />
                     </div>
                     <div>
@@ -1024,7 +1090,7 @@ function AuthenticatedAdminDashboard({
                     </button>
                     <button
                       onClick={() => setActiveTab('email_alerts')}
-                      className="bg-[var(--sainex-primary)] hover:bg-blue-600 text-xs text-white font-bold px-4 py-2.5 rounded-xl transition">
+                      className="bg-[#0757D5] hover:bg-blue-600 text-xs text-white font-bold px-4 py-2.5 rounded-xl transition">
                       Configure Service
                     </button>
                   </div>
@@ -1113,7 +1179,7 @@ function AuthenticatedAdminDashboard({
                         <td className="py-4 px-4 space-x-2 whitespace-nowrap">
                           <button
                             onClick={() => openApplicationDetails(appItem)}
-                            className="bg-[var(--sainex-primary)] hover:bg-blue-600 text-white px-3 py-1.5 rounded-lg font-bold inline-flex items-center space-x-1">
+                            className="bg-[#0757D5] hover:bg-blue-600 text-white px-3 py-1.5 rounded-lg font-bold inline-flex items-center space-x-1">
                             <Eye className="w-3.5 h-3.5" />
                             <span>Details</span>
                           </button>
@@ -1136,7 +1202,7 @@ function AuthenticatedAdminDashboard({
         {activeTab === 'subsidy' && (
           <div className="space-y-8">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              <div className="bg-gradient-to-br from-[var(--sainex-primary)]/30 to-slate-900 border border-blue-500/40 p-6 rounded-3xl space-y-2">
+              <div className="bg-gradient-to-br from-[#0757D5]/30 to-slate-900 border border-blue-500/40 p-6 rounded-3xl space-y-2">
                 <span className="text-xs font-bold uppercase text-cyan-300">Subsidy Range Supported</span>
                 <div className="text-3xl font-black text-white">50% to 80% Up To</div>
                 <p className="text-xs text-slate-300">Configurable per LED TV model and applicant dossier.</p>
@@ -1196,7 +1262,7 @@ function AuthenticatedAdminDashboard({
                         <td className="py-4 px-4">
                           <button
                             onClick={() => openApplicationDetails(appItem)}
-                            className="bg-[var(--sainex-primary)] hover:bg-blue-600 px-3 py-1.5 rounded-lg text-white font-bold">
+                            className="bg-[#0757D5] hover:bg-blue-600 px-3 py-1.5 rounded-lg text-white font-bold">
                             Edit Subsidy
                           </button>
                         </td>
@@ -1220,7 +1286,7 @@ function AuthenticatedAdminDashboard({
                 </div>
                 <button
                   type="submit"
-                  className="bg-[var(--sainex-primary)] hover:bg-blue-600 text-white font-black px-6 py-3 rounded-xl shadow-lg transition">
+                  className="bg-[#0757D5] hover:bg-blue-600 text-white font-black px-6 py-3 rounded-xl shadow-lg transition">
                   Save & Publish Live
                 </button>
               </div>
@@ -1413,56 +1479,9 @@ function AuthenticatedAdminDashboard({
                 </div>
               </div>
 
-              <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-4 pt-4">
-                <h4 className="text-sm font-black text-white uppercase tracking-wider">Website Colour Theme</h4>
-                <p className="text-xs text-slate-400">Change the live website colours — primary (buttons/gradients), accent (highlights), ink (headings/text) and background.</p>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-400 uppercase mb-1.5">Primary Brand Colour</label>
-                    <input
-                      type="color"
-                      value={siteConfig.primaryColor || '#0757D5'}
-                      onChange={e => setSiteConfig({ ...siteConfig, primaryColor: e.target.value })}
-                      className="w-full h-11 rounded-xl bg-slate-950 border border-slate-700 p-1 cursor-pointer"
-                    />
-                    <span className="text-[11px] text-slate-500 mt-1 block font-mono">{siteConfig.primaryColor || '#0757D5'}</span>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-400 uppercase mb-1.5">Accent Colour</label>
-                    <input
-                      type="color"
-                      value={siteConfig.accentColor || '#00A6E8'}
-                      onChange={e => setSiteConfig({ ...siteConfig, accentColor: e.target.value })}
-                      className="w-full h-11 rounded-xl bg-slate-950 border border-slate-700 p-1 cursor-pointer"
-                    />
-                    <span className="text-[11px] text-slate-500 mt-1 block font-mono">{siteConfig.accentColor || '#00A6E8'}</span>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-400 uppercase mb-1.5">Ink / Heading Colour</label>
-                    <input
-                      type="color"
-                      value={siteConfig.inkColor || '#071B3A'}
-                      onChange={e => setSiteConfig({ ...siteConfig, inkColor: e.target.value })}
-                      className="w-full h-11 rounded-xl bg-slate-950 border border-slate-700 p-1 cursor-pointer"
-                    />
-                    <span className="text-[11px] text-slate-500 mt-1 block font-mono">{siteConfig.inkColor || '#071B3A'}</span>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-400 uppercase mb-1.5">Background Colour</label>
-                    <input
-                      type="color"
-                      value={siteConfig.bgColor || '#F4F8FF'}
-                      onChange={e => setSiteConfig({ ...siteConfig, bgColor: e.target.value })}
-                      className="w-full h-11 rounded-xl bg-slate-950 border border-slate-700 p-1 cursor-pointer"
-                    />
-                    <span className="text-[11px] text-slate-500 mt-1 block font-mono">{siteConfig.bgColor || '#F4F8FF'}</span>
-                  </div>
-                </div>
-              </div>
-
               <button
                 type="submit"
-                className="w-full bg-gradient-to-r from-[var(--sainex-primary)] to-[var(--sainex-accent)] hover:opacity-95 text-white font-black py-4 rounded-2xl shadow-xl transition">
+                className="w-full bg-gradient-to-r from-[#0757D5] to-[#00A6E8] hover:opacity-95 text-white font-black py-4 rounded-2xl shadow-xl transition">
                 Save & Publish All Website Structure Changes
               </button>
             </div>
@@ -1562,7 +1581,7 @@ function AuthenticatedAdminDashboard({
                 />
                 <button
                   type="submit"
-                  className="bg-[var(--sainex-primary)] hover:bg-blue-600 px-6 py-3 rounded-xl font-bold text-sm">
+                  className="bg-[#0757D5] hover:bg-blue-600 px-6 py-3 rounded-xl font-bold text-sm">
                   Add Offer
                 </button>
               </div>
@@ -1683,7 +1702,7 @@ function AuthenticatedAdminDashboard({
                 />
                 <button
                   type="submit"
-                  className="bg-[var(--sainex-primary)] hover:bg-blue-600 px-6 py-3 rounded-xl font-bold text-sm">
+                  className="bg-[#0757D5] hover:bg-blue-600 px-6 py-3 rounded-xl font-bold text-sm">
                   Add Product
                 </button>
               </div>
@@ -1696,7 +1715,7 @@ function AuthenticatedAdminDashboard({
                   <button
                     key={sz}
                     onClick={() => setProductSizeFilter(sz)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${productSizeFilter === sz ? 'bg-[var(--sainex-primary)] text-white' : 'bg-slate-900 text-slate-300 border border-slate-800'}`}>
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${productSizeFilter === sz ? 'bg-[#0757D5] text-white' : 'bg-slate-900 text-slate-300 border border-slate-800'}`}>
                     {sz}
                   </button>
                 ))}
@@ -1792,7 +1811,7 @@ function AuthenticatedAdminDashboard({
         {activeTab === 'email_alerts' && (
           <div className="space-y-8">
             {/* Top Overview & Status Hero */}
-            <div className="bg-gradient-to-br from-blue-950 via-slate-900 to-[var(--sainex-ink)] border border-blue-800/60 p-6 lg:p-8 rounded-3xl space-y-6 shadow-xl">
+            <div className="bg-gradient-to-br from-blue-950 via-slate-900 to-[#071B3A] border border-blue-800/60 p-6 lg:p-8 rounded-3xl space-y-6 shadow-xl">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
                 <div className="space-y-2">
                   <div className="flex items-center space-x-3">
@@ -1814,19 +1833,31 @@ function AuthenticatedAdminDashboard({
                   <button
                     onClick={handleSendTestEmail}
                     disabled={emailTestLoading}
-                    className="bg-[var(--sainex-primary)] hover:bg-blue-600 disabled:opacity-50 text-white font-bold px-5 py-3 rounded-xl text-xs sm:text-sm shadow-md transition flex items-center justify-center space-x-2">
+                    className="bg-[#0757D5] hover:bg-blue-600 disabled:opacity-50 text-white font-bold px-5 py-3 rounded-xl text-xs sm:text-sm shadow-md transition flex items-center justify-center space-x-2">
                     {emailTestLoading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                     <span>Send Test Alert to Owner</span>
                   </button>
                   <button
-                    onClick={() => {
-                      const next = !emailConfig.enabled;
+                    onClick={async () => {
+                      const prevEnabled = emailConfig.enabled;
+                      const next = !prevEnabled;
                       setEmailConfig({ ...emailConfig, enabled: next });
-                      fetch('/api/admin/email-settings', {
-                        method: 'PUT',
-                        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                        body: JSON.stringify({ ...emailConfig, enabled: next })
-                      }).then(() => showToast(next ? 'Email notifications enabled' : 'Email notifications paused'));
+                      try {
+                        const res = await fetch('/api/admin/email-settings', {
+                          method: 'PUT',
+                          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                          body: JSON.stringify({ ...emailConfig, enabled: next })
+                        });
+                        if (!res.ok) {
+                          setEmailConfig((curr: any) => ({ ...curr, enabled: prevEnabled }));
+                          showToast('Failed to update email service status.');
+                          return;
+                        }
+                        showToast(next ? 'Email notifications enabled' : 'Email notifications paused');
+                      } catch {
+                        setEmailConfig((curr: any) => ({ ...curr, enabled: prevEnabled }));
+                        showToast('Network error updating email service.');
+                      }
                     }}
                     className={`px-5 py-3 rounded-xl text-xs sm:text-sm font-bold border transition ${emailConfig.enabled ? 'bg-slate-800 hover:bg-slate-700 text-red-300 border-red-500/30' : 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-400'}`}>
                     {emailConfig.enabled ? 'Pause Alerts' : 'Enable Service'}
@@ -1841,18 +1872,48 @@ function AuthenticatedAdminDashboard({
                   <span className="text-sm font-black text-cyan-300 truncate block mt-0.5">{emailConfig.ownerEmail}</span>
                 </div>
                 <div className="bg-slate-950/70 p-4 rounded-2xl border border-slate-800">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase block">Total Dispatched</span>
+                  <span className="text-[11px] font-bold text-slate-400 uppercase block">External Email Channel</span>
+                  <span className={`text-sm font-black mt-0.5 block ${emailConfig.externalConfigured ? 'text-emerald-400' : 'text-amber-400'}`}>
+                    {emailConfig.externalConfigured ? `Connected (${emailConfig.activeTransport})` : 'SMTP Setup Needed'}
+                  </span>
+                </div>
+                <div className="bg-slate-950/70 p-4 rounded-2xl border border-slate-800">
+                  <span className="text-[11px] font-bold text-slate-400 uppercase block">Total Logged Alerts</span>
                   <span className="text-2xl font-black text-white mt-0.5 block">{emailLogs.length}</span>
                 </div>
                 <div className="bg-slate-950/70 p-4 rounded-2xl border border-slate-800">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase block">Delivery Success</span>
-                  <span className="text-2xl font-black text-emerald-400 mt-0.5 block">100%</span>
-                </div>
-                <div className="bg-slate-950/70 p-4 rounded-2xl border border-slate-800">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase block">Trigger Latency</span>
-                  <span className="text-2xl font-black text-violet-300 mt-0.5 block">&lt; 1 sec</span>
+                  <span className="text-[11px] font-bold text-slate-400 uppercase block">Trigger Coverage</span>
+                  <span className="text-sm font-black text-violet-300 mt-0.5 block">All Forms & Status</span>
                 </div>
               </div>
+
+              {!emailConfig.externalConfigured && (
+                <div className="bg-amber-500/10 border border-amber-500/35 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div className="space-y-1">
+                    <span className="font-black text-amber-300 block">
+                      ⚠️ Form submissions are saved in Admin, but external Gmail delivery needs SMTP credentials
+                    </span>
+                    <span className="text-slate-300 block">
+                      Click “Configure Gmail SMTP” below, enter your 16-character Google App Password for <strong>{emailConfig.ownerEmail}</strong>, and save so every form lands directly in Gmail too.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowSmtpConfig(true);
+                      setEmailConfig((prev: any) => ({
+                        ...prev,
+                        smtpHost: 'smtp.gmail.com',
+                        smtpPort: 465,
+                        smtpSecure: true,
+                        smtpUser: prev.smtpUser || prev.ownerEmail || 'lakshyagamer6067@gmail.com'
+                      }));
+                    }}
+                    className="shrink-0 bg-amber-400 hover:bg-amber-300 text-[#071B3A] font-black px-4 py-2 rounded-xl transition">
+                    Configure Gmail SMTP
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Two-Column Layout: Settings on Left, Logs on Right */}
@@ -1906,33 +1967,6 @@ function AuthenticatedAdminDashboard({
                       />
                     </div>
 
-                    <div>
-                      <label className="block text-xs font-bold text-slate-300 uppercase mb-1.5">
-                        Resend API Key (Primary Email Provider)
-                      </label>
-                      <input
-                        type="password"
-                        value={emailConfig.resendApiKey || ''}
-                        onChange={e => setEmailConfig({ ...emailConfig, resendApiKey: e.target.value })}
-                        placeholder="re_xxxxxxxxxxxxxxxx"
-                        className="w-full p-3.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-cyan-400"
-                      />
-                      <span className="text-[11px] text-slate-400 mt-1 block">Resend API key is used to dispatch all owner alerts, contact messages and applicant status emails. Falls back to SMTP when empty.</span>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-bold text-slate-300 uppercase mb-1.5">
-                        Resend From Email
-                      </label>
-                      <input
-                        type="email"
-                        value={emailConfig.resendFromEmail || ''}
-                        onChange={e => setEmailConfig({ ...emailConfig, resendFromEmail: e.target.value })}
-                        placeholder="Sainex LED TV <onboarding@resend.dev>"
-                        className="w-full p-3.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-cyan-400"
-                      />
-                    </div>
-
                     {/* Trigger Checkboxes */}
                     <div className="space-y-3 pt-2">
                       <span className="block text-xs font-bold text-slate-400 uppercase">Automatic Dispatch Triggers</span>
@@ -1965,6 +1999,19 @@ function AuthenticatedAdminDashboard({
                       <label className="flex items-start space-x-3 bg-slate-950 p-3 rounded-xl border border-slate-800 cursor-pointer hover:border-slate-700 transition">
                         <input
                           type="checkbox"
+                          checked={emailConfig.notifyOnContactForm !== false}
+                          onChange={e => setEmailConfig({ ...emailConfig, notifyOnContactForm: e.target.checked })}
+                          className="w-4 h-4 mt-0.5 accent-cyan-500"
+                        />
+                        <div className="text-xs">
+                          <span className="font-bold text-cyan-300 block">Contact Us, Feedback & Document Upload Forms</span>
+                          <span className="text-slate-400">Email the owner whenever any visitor submits a contact enquiry, rating feedback, or documents.</span>
+                        </div>
+                      </label>
+
+                      <label className="flex items-start space-x-3 bg-slate-950 p-3 rounded-xl border border-slate-800 cursor-pointer hover:border-slate-700 transition">
+                        <input
+                          type="checkbox"
                           checked={Boolean(emailConfig.notifyOnStatusUpdate)}
                           onChange={e => setEmailConfig({ ...emailConfig, notifyOnStatusUpdate: e.target.checked })}
                           className="w-4 h-4 mt-0.5 accent-emerald-500"
@@ -1982,12 +2029,26 @@ function AuthenticatedAdminDashboard({
                         type="button"
                         onClick={() => setShowSmtpConfig(!showSmtpConfig)}
                         className="w-full bg-slate-950 hover:bg-slate-800 text-slate-300 p-3 rounded-xl text-xs font-bold flex items-center justify-between border border-slate-800 transition">
-                        <span>Optional Custom SMTP Server (SendGrid / Gmail / AWS SES)</span>
+                        <span>SMTP Delivery Server (Gmail App Password / SendGrid / SES)</span>
                         <span>{showSmtpConfig ? '▲ Hide' : '▼ Configure'}</span>
                       </button>
 
                       {showSmtpConfig && (
                         <div className="bg-slate-950 border border-slate-800 p-4 rounded-xl mt-2 space-y-3 text-xs">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEmailConfig((prev: any) => ({
+                                ...prev,
+                                smtpHost: 'smtp.gmail.com',
+                                smtpPort: 465,
+                                smtpSecure: true,
+                                smtpUser: prev.smtpUser || prev.ownerEmail || 'lakshyagamer6067@gmail.com'
+                              }))
+                            }
+                            className="w-full bg-blue-500/15 hover:bg-blue-500/25 text-cyan-300 border border-blue-500/30 font-bold py-2 px-3 rounded-lg text-[11px] transition">
+                            Auto-Fill Gmail SMTP (smtp.gmail.com : 465 SSL)
+                          </button>
                           <div>
                             <label className="block text-[11px] font-bold text-slate-400 uppercase mb-1">SMTP Host</label>
                             <input
@@ -2030,9 +2091,10 @@ function AuthenticatedAdminDashboard({
                             />
                           </div>
                           <div>
-                            <label className="block text-[11px] font-bold text-slate-400 uppercase mb-1">SMTP Password</label>
+                            <label className="block text-[11px] font-bold text-slate-400 uppercase mb-1">SMTP App Password</label>
                             <input
                               type="password"
+                              placeholder="Paste 16-char Gmail App Password"
                               value={emailConfig.smtpPassword}
                               onChange={e => setEmailConfig({ ...emailConfig, smtpPassword: e.target.value })}
                               className="w-full p-2.5 rounded-lg bg-slate-900 border border-slate-700 text-white"
@@ -2090,7 +2152,7 @@ function AuthenticatedAdminDashboard({
                       <button
                         onClick={handleSendTestEmail}
                         disabled={emailTestLoading}
-                        className="bg-[var(--sainex-primary)] hover:bg-blue-600 text-white font-bold px-5 py-2.5 rounded-xl text-xs transition inline-flex items-center space-x-2">
+                        className="bg-[#0757D5] hover:bg-blue-600 text-white font-bold px-5 py-2.5 rounded-xl text-xs transition inline-flex items-center space-x-2">
                         <Send className="w-3.5 h-3.5" />
                         <span>Dispatch Test Email Alert</span>
                       </button>
@@ -2110,13 +2172,19 @@ function AuthenticatedAdminDashboard({
                               <div className="flex items-center space-x-2">
                                 <span className={`w-2 h-2 rounded-full shrink-0 ${log.recipientType === 'Applicant' ? 'bg-cyan-400' : 'bg-emerald-400'}`}></span>
                                 <span className={`text-[10px] font-black px-2 py-0.5 rounded uppercase shrink-0 ${log.recipientType === 'Applicant' ? (log.statusTrigger === 'Rejected' ? 'bg-red-500/20 text-red-300 border border-red-500/30' : 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30') : 'bg-blue-500/20 text-blue-300 border border-blue-500/30'}`}>
-                                  {log.recipientType === 'Applicant' ? `Applicant • ${log.statusTrigger || 'Status'}` : 'Owner Alert'}
+                                  {log.recipientType === 'Applicant' ? `Applicant • ${log.statusTrigger || 'Status'}` : (log.statusTrigger || 'Owner Alert')}
                                 </span>
                                 <span className="font-bold text-white text-sm truncate max-w-md">{log.subject}</span>
                               </div>
                               <div className="flex items-center space-x-2 shrink-0 text-xs">
-                                <span className="bg-emerald-500/15 text-emerald-300 font-bold px-2 py-0.5 rounded-md border border-emerald-500/25">
-                                  ✓ {log.status}
+                                <span className={`font-bold px-2 py-0.5 rounded-md border ${
+                                  log.status === 'Delivered'
+                                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/25'
+                                    : log.status === 'Failed'
+                                    ? 'bg-red-500/15 text-red-300 border-red-500/25'
+                                    : 'bg-amber-500/15 text-amber-300 border-amber-500/25'
+                                }`}>
+                                  {log.status === 'Delivered' ? '✓ Delivered' : log.status === 'Failed' ? '✕ Failed' : `⚠ ${log.status}`}
                                 </span>
                                 <span className="text-slate-500 font-semibold text-[11px]">
                                   {new Date(log.sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -2127,6 +2195,11 @@ function AuthenticatedAdminDashboard({
                             <p className="text-xs text-slate-300 line-clamp-1">
                               {log.previewText}
                             </p>
+                            {log.errorMessage && (
+                              <p className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-1">
+                                {log.errorMessage}
+                              </p>
+                            )}
 
                             <div className="pt-2 border-t border-slate-900 flex items-center justify-between text-xs text-slate-400">
                               <div className="flex items-center space-x-3">
@@ -2140,7 +2213,7 @@ function AuthenticatedAdminDashboard({
                               </div>
                               <button
                                 onClick={() => setSelectedEmailLog(log)}
-                                className="text-[var(--sainex-accent)] hover:text-white font-bold flex items-center space-x-1 transition text-xs">
+                                className="text-[#00A6E8] hover:text-white font-bold flex items-center space-x-1 transition text-xs">
                                 <Eye className="w-3.5 h-3.5" />
                                 <span>View Email HTML</span>
                               </button>
@@ -2174,7 +2247,7 @@ function AuthenticatedAdminDashboard({
               </div>
               <button
                 type="submit"
-                className="bg-[var(--sainex-primary)] hover:bg-blue-600 text-white font-bold px-6 py-3 rounded-xl text-sm">
+                className="bg-[#0757D5] hover:bg-blue-600 text-white font-bold px-6 py-3 rounded-xl text-sm">
                 Update Password
               </button>
             </form>
@@ -2286,7 +2359,7 @@ function AuthenticatedAdminDashboard({
                                 showToast('Failed to fetch document link.');
                               }
                             }}
-                            className="shrink-0 inline-flex items-center space-x-1 bg-[var(--sainex-primary)] hover:bg-blue-600 text-white font-bold px-2.5 py-1.5 rounded-lg transition">
+                            className="shrink-0 inline-flex items-center space-x-1 bg-[#0757D5] hover:bg-blue-600 text-white font-bold px-2.5 py-1.5 rounded-lg transition">
                             <Eye className="w-3.5 h-3.5" />
                             <span>View</span>
                           </button>
@@ -2377,7 +2450,7 @@ function AuthenticatedAdminDashboard({
             <div className="bg-slate-900 border border-slate-700 rounded-3xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6 lg:p-8 space-y-5 shadow-2xl">
               <div className="flex items-center justify-between border-b border-slate-800 pb-4">
                 <div className="flex items-center space-x-3">
-                  <div className="w-10 h-10 rounded-xl bg-blue-600/20 text-[var(--sainex-accent)] flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-xl bg-blue-600/20 text-[#00A6E8] flex items-center justify-center shrink-0">
                     <Mail className="w-5 h-5" />
                   </div>
                   <div>
@@ -2407,11 +2480,13 @@ function AuthenticatedAdminDashboard({
                 </div>
               </div>
 
-              {/* Rendered HTML Body Preview inside container */}
+              {/* Rendered HTML Body Preview inside sandboxed iframe */}
               <div className="bg-slate-950 p-3 rounded-2xl border border-slate-800 overflow-hidden">
-                <div
-                  className="bg-white text-slate-900 rounded-xl p-4 overflow-auto max-h-[500px]"
-                  dangerouslySetInnerHTML={{ __html: selectedEmailLog.htmlBody }}
+                <iframe
+                  title="Email Notification Preview"
+                  srcDoc={selectedEmailLog.htmlBody || ''}
+                  sandbox=""
+                  className="w-full h-[500px] bg-white rounded-xl border-0"
                 />
               </div>
 
