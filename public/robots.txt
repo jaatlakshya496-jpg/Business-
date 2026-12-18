@@ -1,0 +1,6 @@
+User-agent: Googlebot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /track
+Disallow: /dashboard
