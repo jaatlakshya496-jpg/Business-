@@ -1114,8 +1114,8 @@ function AuthenticatedAdminDashboard({
                     onChange={e => setStatusFilter(e.target.value)}
                     className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-semibold text-white">
                     <option value="All">All Statuses</option>
-                    <option value="Submitted">Submitted</option>
-                    <option value="Verified">Verified</option>
+                    <option value="Submitted">Pending (New)</option>
+                    <option value="Verified">Verified (applicant sees Pending)</option>
                     <option value="Approved">Approved</option>
                     <option value="Rejected">Rejected</option>
                   </select>
@@ -1187,6 +1187,15 @@ function AuthenticatedAdminDashboard({
                             onClick={() => handleUpdateApplication(appItem.id, 'Approved', 'Approved with monthly subsidy plan.')}
                             className="bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1.5 rounded-lg font-bold">
                             Approve
+                          </button>
+                          <button
+                            onClick={() => {
+                              openApplicationDetails(appItem);
+                              setStatusDraft('Rejected');
+                              setRemarksDraft('');
+                            }}
+                            className="bg-red-600 hover:bg-red-500 text-white px-2.5 py-1.5 rounded-lg font-bold">
+                            Reject
                           </button>
                         </td>
                       </tr>
@@ -2380,10 +2389,10 @@ function AuthenticatedAdminDashboard({
                       value={statusDraft}
                       onChange={e => setStatusDraft(e.target.value)}
                       className="w-full p-3 rounded-xl bg-slate-900 border border-slate-700 text-sm font-bold">
-                      <option value="Submitted">Submitted</option>
-                      <option value="Under Review">Under Review</option>
-                      <option value="Verified">Verified (Auto-Email Applicant)</option>
-                      <option value="Approved">Approved</option>
+                      <option value="Submitted">Pending (New)</option>
+                      <option value="Under Review">Under Review (applicant sees Pending)</option>
+                      <option value="Verified">Verified (applicant sees Pending)</option>
+                      <option value="Approved">Approved (Auto-Email Applicant)</option>
                       <option value="Rejected">Rejected (Auto-Email Applicant)</option>
                     </select>
                   </div>
@@ -2411,7 +2420,7 @@ function AuthenticatedAdminDashboard({
                   </div>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Admin Remarks</label>
+                  <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Admin Remarks (the applicant sees this)</label>
                   <textarea
                     rows={2}
                     value={remarksDraft}

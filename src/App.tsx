@@ -20,6 +20,27 @@ import {
   saveEnquiryToFirestore,
 } from './firebase';
 
+// What an applicant sees: until the owner approves or rejects, an application is "Pending".
+// ("Verified" / "Under Review" are owner-side steps only.)
+const getPublicStatus = (status?: string): 'Pending' | 'Approved' | 'Rejected' =>
+  status === 'Approved' ? 'Approved' : status === 'Rejected' ? 'Rejected' : 'Pending';
+
+const publicStatusBadgeClass = (status?: string): string => {
+  const publicStatus = getPublicStatus(status);
+  return publicStatus === 'Approved'
+    ? 'bg-emerald-100 text-emerald-800'
+    : publicStatus === 'Rejected'
+    ? 'bg-red-100 text-red-800'
+    : 'bg-amber-100 text-amber-800';
+};
+
+// True only when the decision email for the current status really went out (not just "saved").
+const wasStatusEmailDelivered = (application: any): boolean =>
+  Array.isArray(application?.emailNotifications) &&
+  application.emailNotifications.some(
+    (n: any) => n.status === application.status && n.deliveryStatus === 'Delivered'
+  );
+
 const ALL_TV_SIZES = [
   'All',
   '24 Inch',
@@ -1935,7 +1956,7 @@ function ApplyPage({
       <div class="row"><span class="label">Monthly Subsidy Payout:</span><span class="value" style="color: #047857;">₹${(Number(submittedApp.monthlySubsidyAmount) || 0).toLocaleString()} / month</span></div>
       <div class="row"><span class="label">Total Subsidy Benefit:</span><span class="value" style="color: #0757D5;">₹${(Number(submittedApp.totalSubsidyAmount) || 0).toLocaleString()}</span></div>
       <div class="row"><span class="label">Old TV Exchange:</span><span class="value">${esc(submittedApp.exchangeIncluded || 'No')}</span></div>
-      <div class="row"><span class="label">Submission Status:</span><span class="value">${esc(submittedApp.status)}</span></div>
+      <div class="row"><span class="label">Submission Status:</span><span class="value">${esc(getPublicStatus(submittedApp.status))}</span></div>
       <div class="row"><span class="label">Submission Date:</span><span class="value">${esc(submittedApp.date || new Date().toLocaleDateString('en-GB'))}</span></div>
     </div>
     <div class="footer">
@@ -1989,7 +2010,7 @@ function ApplyPage({
           </div>
           <div className="flex justify-between">
             <span className="text-slate-500 font-semibold">Status:</span>
-            <span className="bg-amber-100 text-amber-800 text-xs font-bold px-3 py-1 rounded-full">{submittedApp.status}</span>
+            <span className="bg-amber-100 text-amber-800 text-xs font-bold px-3 py-1 rounded-full">{getPublicStatus(submittedApp.status)}</span>
           </div>
         </div>
 
@@ -2709,11 +2730,33 @@ function TrackPage({
               </div>
               <div>
                 <span className="text-xs font-bold text-slate-500 uppercase">Current Status</span>
-                <span className="block bg-emerald-100 text-emerald-800 text-xs font-black px-3 py-1.5 rounded-full text-center mt-1">
-                  {appResult.status}
+                <span className={`block ${publicStatusBadgeClass(appResult.status)} text-xs font-black px-3 py-1.5 rounded-full text-center mt-1`}>
+                  {getPublicStatus(appResult.status)}
                 </span>
               </div>
             </div>
+
+            {/* Decision banner: Pending until the owner approves or rejects */}
+            {(() => {
+              const publicStatus = getPublicStatus(appResult.status);
+              const boxClass =
+                publicStatus === 'Approved'
+                  ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                  : publicStatus === 'Rejected'
+                  ? 'bg-red-50 border-red-300 text-red-900'
+                  : 'bg-amber-50 border-amber-300 text-amber-900';
+              const message =
+                publicStatus === 'Approved'
+                  ? 'Congratulations! Your application has been approved.'
+                  : publicStatus === 'Rejected'
+                  ? 'Sorry, your application was rejected. The reason is shown under Admin Remarks below.'
+                  : 'Your application is pending. The Sainex team is reviewing it, and the decision will show here as soon as it is approved or rejected.';
+              return (
+                <div className={`p-4 rounded-2xl border text-sm font-bold ${boxClass}`}>
+                  {message}
+                </div>
+              );
+            })()}
 
             {/* Monthly Subsidy Schedule Card */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-emerald-50 border border-emerald-200 p-5 rounded-2xl">
@@ -2731,35 +2774,35 @@ function TrackPage({
               </div>
             </div>
 
-            {/* Automated Email Notification Card for Verified or Rejected Status */}
-            {(appResult.status === 'Verified' || appResult.status === 'Rejected') && (
+            {/* Automated Email Notification Card for Approved or Rejected Status */}
+            {(appResult.status === 'Approved' || appResult.status === 'Rejected') && wasStatusEmailDelivered(appResult) && (
               <div className={`p-6 rounded-3xl space-y-4 shadow-md border ${
-                appResult.status === 'Verified'
+                appResult.status === 'Approved'
                   ? 'bg-cyan-50 border-cyan-300'
                   : 'bg-red-50 border-red-300'
               }`}>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center space-x-3">
                     <div className={`w-10 h-10 rounded-full text-white flex items-center justify-center font-bold shrink-0 ${
-                      appResult.status === 'Verified' ? 'bg-[#0757D5]' : 'bg-red-600'
+                      appResult.status === 'Approved' ? 'bg-[#0757D5]' : 'bg-red-600'
                     }`}>
                       <Mail className="w-5 h-5" />
                     </div>
                     <div>
                       <h4 className={`font-black text-base ${
-                        appResult.status === 'Verified' ? 'text-[#071B3A]' : 'text-red-950'
+                        appResult.status === 'Approved' ? 'text-[#071B3A]' : 'text-red-950'
                       }`}>
                         Automated Email Alert Dispatched ({appResult.status})
                       </h4>
                       <p className={`text-xs ${
-                        appResult.status === 'Verified' ? 'text-slate-700' : 'text-red-800'
+                        appResult.status === 'Approved' ? 'text-slate-700' : 'text-red-800'
                       }`}>
                         Sent automatically to applicant email: <strong>{appResult.email || 'Registered Email'}</strong>
                       </p>
                     </div>
                   </div>
                   <span className={`text-xs font-black px-3 py-1.5 rounded-full self-start sm:self-center ${
-                    appResult.status === 'Verified'
+                    appResult.status === 'Approved'
                       ? 'bg-cyan-200 text-[#071B3A]'
                       : 'bg-red-200 text-red-900'
                   }`}>
@@ -2770,7 +2813,7 @@ function TrackPage({
                 {Array.isArray(appResult.emailNotifications) && appResult.emailNotifications.length > 0 ? (
                   <div className="space-y-2">
                     {appResult.emailNotifications
-                      .filter((n: any) => n.status === 'Verified' || n.status === 'Rejected')
+                      .filter((n: any) => n.status === 'Approved' || n.status === 'Rejected')
                       .slice(0, 2)
                       .map((notif: any) => (
                         <div key={notif.id} className="bg-white p-4 rounded-2xl border border-slate-200 text-xs space-y-1">
@@ -2793,7 +2836,7 @@ function TrackPage({
             )}
 
             {/* WhatsApp Notification Card for Verified, Rejected, or Approved Status */}
-            {(appResult.status === 'Approved' || appResult.status === 'Verified' || appResult.status === 'Rejected') && (() => {
+            {(appResult.status === 'Approved' || appResult.status === 'Rejected') && (() => {
               const isRejected = appResult.status === 'Rejected';
               const isVerified = appResult.status === 'Verified';
               const waText = isRejected
@@ -2865,19 +2908,19 @@ function TrackPage({
                   <h4 className="text-lg font-black mt-0.5">Subsidy Verification & Payout Progress</h4>
                 </div>
                 <span className="text-xs bg-cyan-500/20 text-cyan-300 font-bold px-3 py-1.5 rounded-xl border border-cyan-500/30 w-fit">
-                  {appResult.status === 'Approved' ? 'Milestone: Active Payout' : `Status: ${appResult.status}`}
+                  {appResult.status === 'Approved' ? 'Milestone: Active Payout' : `Status: ${getPublicStatus(appResult.status)}`}
                 </span>
               </div>
 
               {(() => {
                 const status = (appResult.status || '').toLowerCase();
-                const isVerified = status === 'verified' || status === 'approved';
+                const isVerified = status === 'approved'; // "Verified" is owner-only; applicants stay Pending until the decision
                 const isApproved = status === 'approved';
                 const isScheduled = isApproved;
                 const isReleased = isApproved; // Active monthly schedule
 
                 const milestones = [
-                  { title: 'Document Verification', desc: 'Invoice & ID Check', done: isVerified, current: status === 'submitted' || status === 'under review' },
+                  { title: 'Document Verification', desc: 'Invoice & ID Check', done: isVerified, current: status !== 'approved' && status !== 'rejected' },
                   { title: 'Approved', desc: 'Subsidy Tier Cleared', done: isApproved, current: isVerified && !isApproved },
                   { title: 'Subsidy Scheduled', desc: `${appResult.subsidyMonths || 12} Mo Plan Set`, done: isScheduled, current: isApproved },
                   { title: 'Payment Released', desc: `₹${(appResult.monthlySubsidyAmount || 0).toLocaleString()}/mo Active`, done: isReleased, current: isReleased }
@@ -3448,7 +3491,7 @@ function UserDashboardPage({
                       </span>
                     </div>
                     <h3 className="text-xl font-black text-[#071B3A]">{profile.fullName}</h3>
-                    <p className="text-xs font-bold text-[#0757D5]">{profile.id} • {profile.status}</p>
+                    <p className="text-xs font-bold text-[#0757D5]">{profile.id} • {getPublicStatus(profile.status)}</p>
                     <p className="text-xs text-slate-600">{profile.tvModel}</p>
                   </div>
 

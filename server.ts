@@ -1008,7 +1008,7 @@ async function sendDocumentUploadEmailAlert(appData: any, addedDocs: any[]): Pro
 
 async function sendApplicantStatusEmail(
   appData: any,
-  nextStatus: 'Verified' | 'Rejected'
+  nextStatus: 'Verified' | 'Approved' | 'Rejected'
 ): Promise<EmailNotificationLog | null> {
   if (!emailConfig.enabled || !emailConfig.notifyOnStatusUpdate) {
     return null;
@@ -1018,19 +1018,27 @@ async function sendApplicantStatusEmail(
   if (!recipient) return null;
 
   const isVerified = nextStatus === 'Verified';
+  const isApproved = nextStatus === 'Approved';
+  const isPositive = isVerified || isApproved;
   const safeAppId = String(appData.id || '').replace(/[\r\n]+/g, ' ');
-  const subject = isVerified
+  const subject = isApproved
+    ? `🎉 [APPROVED] Subsidy Application ${safeAppId} Approved — Sainex LED TV`
+    : isVerified
     ? `✅ [VERIFIED] Subsidy Application ${safeAppId} Documents Cleared — Sainex LED TV`
     : `⚠️ [ACTION REQUIRED] Subsidy Application ${safeAppId} Status: Rejected — Sainex LED TV`;
 
-  const bannerColor = isVerified ? 'linear-gradient(135deg, #064e3b 0%, #059669 100%)' : 'linear-gradient(135deg, #7f1d1d 0%, #dc2626 100%)';
-  const badgeBg = isVerified ? '#d1fae5' : '#fee2e2';
-  const badgeText = isVerified ? '#065f46' : '#991b1b';
-  const headline = isVerified
+  const bannerColor = isPositive ? 'linear-gradient(135deg, #064e3b 0%, #059669 100%)' : 'linear-gradient(135deg, #7f1d1d 0%, #dc2626 100%)';
+  const badgeBg = isPositive ? '#d1fae5' : '#fee2e2';
+  const badgeText = isPositive ? '#065f46' : '#991b1b';
+  const headline = isApproved
+    ? '🎉 Your Subsidy Application Is Approved!'
+    : isVerified
     ? '✅ Your Documents & Application Are Verified!'
     : '⚠️ Important Update on Your Subsidy Application';
   const safeFullName = escapeXml(appData.fullName);
-  const introText = isVerified
+  const introText = isApproved
+    ? `Congratulations, ${safeFullName}! Your subsidy application (${escapeXml(appData.id)}) has been approved by Sainex LED TV Manufacturing Point. Your monthly subsidy plan is now active — the details are below.`
+    : isVerified
     ? `Great news, ${safeFullName}! Our verification desk at Sainex LED TV Manufacturing Point has verified your invoice and identity documents. Your application is now queued for final payout approval.`
     : `Dear ${safeFullName}, after reviewing your subsidy application (${escapeXml(appData.id)}), our verification team could not clear it at this stage. Please review the remarks below and re-upload valid documents if applicable.`;
 
@@ -1047,7 +1055,7 @@ async function sendApplicantStatusEmail(
         .title { font-size: 21px; font-weight: 900; margin: 8px 0 0 0; }
         .badge { display: inline-block; padding: 5px 14px; background: ${badgeBg}; color: ${badgeText}; font-weight: 800; font-size: 12px; border-radius: 999px; margin-top: 12px; }
         .content { padding: 28px; font-size: 14px; line-height: 1.6; }
-        .remarks-box { background: #f8fafc; border-left: 4px solid ${isVerified ? '#059669' : '#dc2626'}; padding: 14px 16px; border-radius: 8px; margin: 18px 0; }
+        .remarks-box { background: #f8fafc; border-left: 4px solid ${isPositive ? '#059669' : '#dc2626'}; padding: 14px 16px; border-radius: 8px; margin: 18px 0; }
         .grid { width: 100%; border-collapse: collapse; margin-top: 12px; }
         .grid td { padding: 9px 0; border-bottom: 1px solid #f1f5f9; font-size: 13px; }
         .label { color: #64748b; font-weight: 600; width: 42%; }
@@ -1065,8 +1073,8 @@ async function sendApplicantStatusEmail(
         <div class="content">
           <p>${introText}</p>
           <div class="remarks-box">
-            <strong>Verification Remarks:</strong><br>
-            ${escapeXml(appData.adminRemarks || (isVerified ? 'Documents verified cleanly. Moving to final approval.' : 'Submitted documents did not match invoice verification criteria.'))}
+            <strong>${isVerified ? 'Verification Remarks' : 'Remarks from our team'}:</strong><br>
+            ${escapeXml(appData.adminRemarks || (isApproved ? 'Approved with monthly subsidy plan.' : isVerified ? 'Documents verified cleanly. Moving to final approval.' : 'Submitted documents did not match invoice verification criteria.'))}
           </div>
           <table class="grid">
             <tr><td class="label">Application ID:</td><td class="value">${escapeXml(appData.id)}</td></tr>
@@ -1896,7 +1904,7 @@ Everything on this Website & How It Works:
 4. Subsidy Calculator / Eligibility Page (route: eligibility): Lets customers pick any TV size & model, select a subsidy rate (50%, 55%, 60%, 65%, 70%, 75%, or 80%), pick a monthly duration (8, 9, 10, 11, or 12 months), toggle old TV exchange bonus, pick their Maharashtra district (Pune, Mumbai, Thane, Nagpur, etc.), and see exact Monthly Subsidy Credit (₹/month), Total Subsidy, and Net Effective Cost before clicking "Continue to Apply".
 5. Apply Now Page (route: apply): Customers submit Full Name, Mobile, Email, Address, Maharashtra District, PIN Code, Benefit Category, Subsidy % (50%-80%), Monthly Duration (8-12 months), Exchange option, TV Model, Purchase Date, Invoice Number, and optional documents (Purchase Invoice, Address Proof, ID/Exchange Proof up to 5MB JPG/PNG/PDF). Upon submitting, they instantly get a unique Application ID and it goes directly to Sainex's verification team.
 6. Upload Documents Page (route: documents): Customers enter their Application ID to attach additional invoice/ID/address/exchange documents.
-7. Track Application Page (route: track): Customers enter their Application ID to check live status (Applied -> Verified -> Approved -> Monthly Payout Active), exact monthly ₹ credit, and remarks.
+7. Track Application Page (route: track): Customers enter their Application ID to check live status (Pending until the owner approves or rejects -> Approved -> Monthly Payout Active; if rejected, the reason is shown in the remarks), exact monthly ₹ credit, and remarks.
 8. Contact Page (route: contact): Direct support message form + Pune, Maharashtra manufacturing office address, phone (${siteConfig.contactPhone}), and email (${siteConfig.contactEmail}).
 
 User is currently viewing page: "${currentRoute}".
@@ -2353,11 +2361,17 @@ app.get('/api/admin/applications/:id/document-raw', requireAdmin, (req, res) => 
   res.send(docFile.buffer);
 });
 
+// Applicants only ever see Pending / Approved / Rejected; Verified and Under Review are owner-only steps.
+const APPLICATION_STATUSES = ['Submitted', 'Under Review', 'Verified', 'Approved', 'Rejected'];
+
 app.put('/api/admin/applications/:id/status', requireAdmin, async (req, res) => {
   const { status, adminRemarks, subsidyPercent, subsidyMonths } = req.body || {};
   const appItem = db.applications.find(a => a.id === req.params.id);
   if (!appItem) {
     return res.status(404).json({ error: 'Application not found' });
+  }
+  if (typeof status === 'string' && status && !APPLICATION_STATUSES.includes(status)) {
+    return res.status(400).json({ error: `Invalid status. Use one of: ${APPLICATION_STATUSES.join(', ')}.` });
   }
   const previousStatus = appItem.status;
   if (typeof status === 'string' && status) {
@@ -2365,6 +2379,16 @@ app.put('/api/admin/applications/:id/status', requireAdmin, async (req, res) => 
   }
   if (typeof adminRemarks === 'string') {
     appItem.adminRemarks = adminRemarks;
+  }
+  // The applicant reads these remarks on the track page, so a final decision never goes out
+  // with an empty (or the auto-generated "awaiting verification") message.
+  const remarkIsEmptyOrAuto = !String(appItem.adminRemarks || '').trim() ||
+    /^Application submitted for .*Awaiting admin verific/i.test(String(appItem.adminRemarks).trim());
+  if (appItem.status === 'Approved' && remarkIsEmptyOrAuto) {
+    appItem.adminRemarks = 'Approved with monthly subsidy plan.';
+  }
+  if (appItem.status === 'Rejected' && remarkIsEmptyOrAuto) {
+    appItem.adminRemarks = 'Your application could not be approved at this time.';
   }
   if (subsidyPercent !== undefined || subsidyMonths !== undefined) {
     const pct = Math.min(80, Math.max(50, Number(subsidyPercent ?? appItem.subsidyPercent) || 70));
@@ -2377,9 +2401,10 @@ app.put('/api/admin/applications/:id/status', requireAdmin, async (req, res) => 
     appItem.monthlySubsidyAmount = Math.round(appItem.totalSubsidyAmount / mo);
   }
 
-  // Trigger automated email notification to applicant when status changes to 'Verified' or 'Rejected'
+  // Email the applicant when the owner makes the final decision (Approved or Rejected).
+  // Verified / Under Review stay internal: the applicant keeps seeing "Pending".
   let emailNotificationSent = null;
-  if ((appItem.status === 'Verified' || appItem.status === 'Rejected') && previousStatus !== appItem.status) {
+  if ((appItem.status === 'Approved' || appItem.status === 'Rejected') && previousStatus !== appItem.status) {
     try {
       emailNotificationSent = await sendApplicantStatusEmail(appItem, appItem.status);
     } catch (err: any) {
