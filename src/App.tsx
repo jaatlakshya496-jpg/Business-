@@ -3,7 +3,7 @@ import {
   Tv, ShieldCheck, Tag, Search, Phone, Mail, MapPin,
   CheckCircle2, Clock, ChevronRight, Menu, X, ArrowRight, Upload,
   Check, RefreshCw, HelpCircle, Sparkles, FileText, Percent, Calendar,
-  Repeat, Gift, ChevronLeft, Calculator, Lock, Star, Quote, ThumbsUp, Award, Download, MessageCircle, Share2,
+  Repeat, Gift, ChevronLeft, Calculator, Star, Quote, ThumbsUp, Award, Download, MessageCircle, Share2,
   Users, Copy, Link2, LogIn, LogOut, UserPlus
 } from 'lucide-react';
 import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
@@ -520,23 +520,16 @@ export default function App() {
 
           <div className="border-t border-blue-900/60 pt-8 flex flex-col md:flex-row items-center justify-between text-xs text-slate-400">
             <p>{siteConfig.brandName} {siteConfig.brandSub} | Pune, Maharashtra</p>
-            <div className="flex space-x-6 mt-4 md:mt-0">
+            <div className="flex space-x-6 mt-4 md:mt-0 md:pr-20">
               <button onClick={() => navigateTo('privacy')} className="hover:text-white">Privacy Policy</button>
               <button onClick={() => navigateTo('terms')} className="hover:text-white">Terms of Use</button>
               <button onClick={() => navigateTo('contact')} className="hover:text-white">Support</button>
+              <button onClick={openAdminPortal} className="hover:text-white">Sitemap</button>
             </div>
           </div>
 
-          {/* Owner-only entry to the admin portal (bottom of the page) */}
-          <div className="border-t border-blue-900/40 mt-6 pt-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-            <span className="text-slate-500">Private Management Console • Secured with Owner Authentication</span>
-            <button
-              onClick={openAdminPortal}
-              className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl bg-slate-900/90 hover:bg-[#0757D5] text-slate-200 hover:text-white border border-blue-800/70 font-bold transition shadow">
-              <Lock className="w-3.5 h-3.5 text-amber-400" />
-              <span>Admin Portal</span>
-            </button>
-          </div>
+          {/* Keeps the last footer row clear of the floating WhatsApp / assistant buttons on phones */}
+          <div className="h-24 md:h-0" aria-hidden="true" />
         </div>
       </footer>
 
