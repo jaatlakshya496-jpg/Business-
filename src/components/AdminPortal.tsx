@@ -249,9 +249,10 @@ export default function AdminPortal({ onExitToPublic, onSiteConfigUpdated, onCat
     <AuthenticatedAdminDashboard
       token={token}
       adminEmail={adminEmail}
-      onLogout={() => {
+      onLogout={(reason?: string) => {
         fetch('/api/admin/logout', { method: 'POST' }).catch(() => undefined);
         setToken(null);
+        if (reason) setAuthError(reason);
       }}
       onExitToPublic={onExitToPublic}
       onSiteConfigUpdated={onSiteConfigUpdated}
@@ -263,6 +264,9 @@ export default function AdminPortal({ onExitToPublic, onSiteConfigUpdated, onCat
 // ----------------------------------------------------------------------
 // AUTHENTICATED ADMIN DASHBOARD
 // ----------------------------------------------------------------------
+const SESSION_EXPIRED_MESSAGE =
+  'Your admin session expired (the server restarted or 12 hours passed). Please sign in again.';
+
 function AuthenticatedAdminDashboard({
   token,
   adminEmail,
@@ -273,7 +277,7 @@ function AuthenticatedAdminDashboard({
 }: {
   token: string;
   adminEmail: string;
-  onLogout: () => void;
+  onLogout: (reason?: string) => void;
   onExitToPublic: () => void;
   onSiteConfigUpdated: (c: any) => void;
   onCatalogUpdated: (offers: any[], products: any[]) => void;
@@ -370,9 +374,12 @@ function AuthenticatedAdminDashboard({
   const soundRef = useRef(soundEnabled);
   soundRef.current = soundEnabled;
 
-  const showToast = (msg: string) => {
+  // Which application is being saved right now (disables the buttons so a double tap cannot fire twice).
+  const [savingAppId, setSavingAppId] = useState<string | null>(null);
+
+  const showToast = (msg: string, ms = 3500) => {
     setToastMsg(msg);
-    setTimeout(() => setToastMsg(''), 3500);
+    setTimeout(() => setToastMsg(''), ms);
   };
 
   const playAlertChime = () => {
@@ -404,7 +411,7 @@ function AuthenticatedAdminDashboard({
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.status === 401) {
-        onLogout();
+        onLogout(SESSION_EXPIRED_MESSAGE);
         return;
       }
       if (!res.ok) {
@@ -530,6 +537,8 @@ function AuthenticatedAdminDashboard({
     nextPct?: number,
     nextMo?: number
   ) => {
+    if (savingAppId) return; // ignore extra taps while a decision is being saved
+    setSavingAppId(id);
     try {
       const res = await fetch(`/api/admin/applications/${id}/status`, {
         method: 'PUT',
@@ -545,7 +554,7 @@ function AuthenticatedAdminDashboard({
         })
       });
       if (res.status === 401) {
-        onLogout();
+        onLogout(SESSION_EXPIRED_MESSAGE);
         return;
       }
       const data = await res.json().catch(() => null);
@@ -553,16 +562,23 @@ function AuthenticatedAdminDashboard({
         setApplications(prev => prev.map(a => (a.id === id ? data : a)));
         setSelectedApp((prev: any) => (prev?.id === id ? data : prev));
         fetchOverview();
-        if (data.latestEmailNotification) {
-          showToast(`Application ${id} updated (${nextStatus}) • Automated email sent to ${data.email}`);
+        if (data.applicantEmailQueued || data.latestEmailNotification) {
+          showToast(`Application ${id} updated (${nextStatus}) • Email is being sent to ${data.email}`, 6000);
         } else {
-          showToast(`Application ${id} updated (${nextStatus})`);
+          showToast(`Application ${id} updated (${nextStatus})`, 5000);
         }
+      } else if (res.status === 404) {
+        showToast('This application is no longer on the server (it may have restarted). Refreshing the list…', 7000);
+        fetchOverview();
+      } else if (res.status >= 500) {
+        showToast('The server had a problem (it may be restarting). Please try again in a minute.', 7000);
       } else {
-        showToast(data?.error || 'Could not update application.');
+        showToast(data?.error || 'Could not update application.', 6000);
       }
     } catch {
-      showToast('Failed to update application.');
+      showToast('Could not reach the server. Check your internet and try again.', 6000);
+    } finally {
+      setSavingAppId(null);
     }
   };
 
@@ -573,7 +589,7 @@ function AuthenticatedAdminDashboard({
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.status === 401) {
-        onLogout();
+        onLogout(SESSION_EXPIRED_MESSAGE);
         return;
       }
       if (res.ok) {
@@ -602,7 +618,7 @@ function AuthenticatedAdminDashboard({
         body: JSON.stringify(siteConfig)
       });
       if (res.status === 401) {
-        onLogout();
+        onLogout(SESSION_EXPIRED_MESSAGE);
         return;
       }
       const data = await res.json().catch(() => null);
@@ -940,7 +956,7 @@ function AuthenticatedAdminDashboard({
             <span>View Live Website</span>
           </button>
           <button
-            onClick={onLogout}
+            onClick={() => onLogout()}
             className="col-span-2 lg:col-span-1 w-full bg-red-500/15 hover:bg-red-500/25 text-red-300 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center space-x-2 transition">
             <LogOut className="w-4 h-4" />
             <span>Lock & Sign Out</span>
@@ -1185,8 +1201,9 @@ function AuthenticatedAdminDashboard({
                           </button>
                           <button
                             onClick={() => handleUpdateApplication(appItem.id, 'Approved', 'Approved with monthly subsidy plan.')}
-                            className="bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1.5 rounded-lg font-bold">
-                            Approve
+                            disabled={savingAppId !== null || appItem.status === 'Approved'}
+                            className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 disabled:cursor-not-allowed text-white px-2.5 py-1.5 rounded-lg font-bold">
+                            {savingAppId === appItem.id ? 'Saving…' : appItem.status === 'Approved' ? 'Approved ✓' : 'Approve'}
                           </button>
                           <button
                             onClick={() => {
@@ -1194,8 +1211,9 @@ function AuthenticatedAdminDashboard({
                               setStatusDraft('Rejected');
                               setRemarksDraft('');
                             }}
-                            className="bg-red-600 hover:bg-red-500 text-white px-2.5 py-1.5 rounded-lg font-bold">
-                            Reject
+                            disabled={savingAppId !== null || appItem.status === 'Rejected'}
+                            className="bg-red-600 hover:bg-red-500 disabled:opacity-60 disabled:cursor-not-allowed text-white px-2.5 py-1.5 rounded-lg font-bold">
+                            {appItem.status === 'Rejected' ? 'Rejected' : 'Reject'}
                           </button>
                         </td>
                       </tr>
@@ -2443,8 +2461,9 @@ function AuthenticatedAdminDashboard({
                     </button>
                     <button
                       onClick={() => handleUpdateApplication(selectedApp.id, statusDraft, remarksDraft, subsidyPercentDraft, subsidyMonthsDraft)}
-                      className="bg-emerald-600 hover:bg-emerald-500 px-6 py-2.5 rounded-xl text-xs font-black">
-                      Save Status, Subsidy & Remarks
+                      disabled={savingAppId !== null}
+                      className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 disabled:cursor-not-allowed px-6 py-2.5 rounded-xl text-xs font-black">
+                      {savingAppId === selectedApp.id ? 'Saving…' : 'Save Status, Subsidy & Remarks'}
                     </button>
                   </div>
                 </div>

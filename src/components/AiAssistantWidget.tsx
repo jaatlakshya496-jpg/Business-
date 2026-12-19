@@ -17,10 +17,10 @@ interface AiAssistantWidgetProps {
 }
 
 const QUICK_PROMPTS = [
-  'Iss website me kya-kya hai aur kaise apply kare?',
-  '50%–80% monthly subsidy (8–12 months) kaise milti hai?',
-  'Best 43" ya 55" LED TV aur exchange offer batao',
-  'Application track ya documents upload kaise kare?'
+  'What is on this website and how do I apply?',
+  'How does the 50%–80% monthly subsidy (8–12 months) work?',
+  'Suggest the best 43" or 55" LED TV and exchange offer',
+  'How do I track my application or upload documents?'
 ];
 
 export default function AiAssistantWidget({ brandName, currentRoute, onNavigate, openTrigger }: AiAssistantWidgetProps) {
@@ -37,7 +37,7 @@ export default function AiAssistantWidget({ brandName, currentRoute, onNavigate,
     {
       id: 'welcome-1',
       role: 'assistant',
-      text: `Namaste! Main ${brandName} (Pune, Maharashtra) ka AI Assistant hoon. Aap mujhse iss website ke kisi bhi page, 108+ LED TVs (24" se 85"), 50%–80% monthly subsidy (8–12 months), exchange offer, ya apply karne ke tarike ke baare me kuch bhi pooch sakte hain!`
+      text: `Hello! I'm the AI Assistant for ${brandName} (Pune, Maharashtra). Ask me anything about any page of this website, our 108+ LED TVs (24" to 85"), the 50%–80% monthly subsidy (8–12 months), exchange offers, or how to apply!`
     }
   ]);
 
@@ -126,7 +126,7 @@ export default function AiAssistantWidget({ brandName, currentRoute, onNavigate,
       {
         id: 'welcome-1',
         role: 'assistant',
-        text: `Namaste! Main ${brandName} (Pune, Maharashtra) ka AI Assistant hoon. Aap mujhse iss website ke kisi bhi page, 108+ LED TVs (24" se 85"), 50%–80% monthly subsidy (8–12 months), exchange offer, ya apply karne ke tarike ke baare me kuch bhi pooch sakte hain!`
+        text: `Hello! I'm the AI Assistant for ${brandName} (Pune, Maharashtra). Ask me anything about any page of this website, our 108+ LED TVs (24" to 85"), the 50%–80% monthly subsidy (8–12 months), exchange offers, or how to apply!`
       }
     ]);
   };
@@ -284,7 +284,7 @@ export default function AiAssistantWidget({ brandName, currentRoute, onNavigate,
                 type="text"
                 value={input}
                 onChange={e => setInput(e.target.value)}
-                placeholder="Ask anything (Hindi / English)..."
+                placeholder="Ask about TVs, subsidy or how to apply..."
                 disabled={loading}
                 className="flex-grow px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:border-[#0757D5] text-xs sm:text-sm font-medium text-[var(--sainex-ink)]"
               />

@@ -14,7 +14,13 @@ const app = express();
 app.use(express.json({ limit: '25mb' }));
 
 // Ephemeral HMAC secret fallback when SESSION_SECRET is not set in env
-const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+// Keep admin sessions valid across server restarts/redeploys: use SESSION_SECRET when set, otherwise derive a stable
+// secret from the admin passcode (changing the passcode signs everyone out). Random only when neither is configured.
+const SESSION_SECRET =
+  process.env.SESSION_SECRET ||
+  (process.env.ADMIN_PASSCODE
+    ? crypto.createHash('sha256').update('sainex-admin-session-v1:' + process.env.ADMIN_PASSCODE).digest('hex')
+    : crypto.randomBytes(32).toString('hex'));
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
 // Server-side admin passcode and optional updated hash credentials
@@ -679,6 +685,7 @@ async function deliverOutboundEmail(params: {
     try {
       const fromAddress = (process.env.RESEND_FROM_EMAIL || emailConfig.senderEmail || 'onboarding@resend.dev').trim();
       const resendRes = await fetch('https://api.resend.com/emails', {
+      signal: AbortSignal.timeout(10000),
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1855,17 +1862,17 @@ function buildCatalogAssistantFallback(userMessage: string, currentRoute: string
   const maxExchange = db.products.length ? Math.max(...db.products.map(p => Number(p.exchangeBonus) || 15000)) : 15000;
 
   if (q.includes('subsidy') || q.includes('50%') || q.includes('80%') || q.includes('month') || q.includes('mahine')) {
-    return `Sainex LED TV Manufacturing Point (Pune, Maharashtra) par aapko 50% se 80% tak direct monthly subsidy milti hai, jise aap 8 se 12 mahine (8, 9, 10, 11 ya 12 months) ke plan me le sakte hain.\n\n• Example: Agar 43" LED TV ₹22,990 ka hai aur aap 80% subsidy (12 months) chunte hain, toh total subsidy ₹18,392 (~₹1,533/month) banti hai.\n• Exact hisaab dekhne ke liye "Subsidy Calculator" page par jayein ya seedha "Apply Now" par click karein.`;
+    return `At Sainex LED TV Manufacturing Point (Pune, Maharashtra) you can get a direct monthly subsidy of 50% to 80%, spread over a plan of 8 to 12 months (8, 9, 10, 11 or 12 months).\n\n• Example: if a 43" LED TV costs ₹22,990 and you choose 80% subsidy (12 months), the total subsidy is ₹18,392 (~₹1,533/month).\n• To see the exact figures, open the "Subsidy Calculator" page or click "Apply Now" directly.`;
   }
   if (q.includes('track') || q.includes('document') || q.includes('upload') || q.includes('invoice')) {
-    return `Documents upload aur application track karna bahut aasaan hai:\n\n1. Apply karte waqt aap Purchase Invoice, Address Proof aur ID/Exchange Proof (PDF/JPG/PNG, max 5MB) attach kar sakte hain — ya baad me "Documents Required" page par Application ID daal kar upload karein.\n2. Status check karne ke liye "Track" tab me apna Application ID enter karein.\n3. Loyalty Points aur Refer-a-Friend link ke liye "User Dashboard" kholein.`;
+    return `Uploading documents and tracking your application is easy:\n\n1. While applying you can attach your Purchase Invoice, Address Proof and ID/Exchange Proof (PDF/JPG/PNG, max 5MB) — or upload them later on the "Documents Required" page using your Application ID.\n2. To check your status, enter your Application ID in the "Track" tab.\n3. Open the "User Dashboard" for your Loyalty Points and Refer-a-Friend link.`;
   }
   if (q.includes('43') || q.includes('55') || q.includes('exchange') || q.includes('tv') || q.includes('price') || q.includes('offer')) {
     const sample43 = db.products.find(p => p.size === '43 Inch');
     const sample55 = db.products.find(p => p.size === '55 Inch');
-    return `Hamare catalog me ${db.products.length} LED, QLED, Mini-LED aur OLED TVs (24" se 85", ₹${minPrice.toLocaleString()} se shuru) aur ${db.offers.length}+ verified deals available hain:\n\n• 43" Popular Model: ${sample43?.name || 'Apex 43" 4K TV'} — ₹${(sample43?.price || 22990).toLocaleString()} (${sample43?.subsidyPercent || 70}% subsidy + ₹${(sample43?.exchangeBonus || 5000).toLocaleString()} exchange bonus)\n• 55" Popular Model: ${sample55?.name || 'GrandCinema 55" TV'} — ₹${(sample55?.price || 35990).toLocaleString()} (${sample55?.subsidyPercent || 75}% subsidy + ₹${(sample55?.exchangeBonus || 8000).toLocaleString()} exchange bonus)\n• Max Exchange Bonus: Up to ₹${maxExchange.toLocaleString()}! Poori list dekhne ke liye "All 108 TVs" tab par click karein.`;
+    return `Our catalog has ${db.products.length} LED, QLED, Mini-LED and OLED TVs (24" to 85", starting from ₹${minPrice.toLocaleString()}) and ${db.offers.length}+ verified deals available:\n\n• 43" Popular Model: ${sample43?.name || 'Apex 43" 4K TV'} — ₹${(sample43?.price || 22990).toLocaleString()} (${sample43?.subsidyPercent || 70}% subsidy + ₹${(sample43?.exchangeBonus || 5000).toLocaleString()} exchange bonus)\n• 55" Popular Model: ${sample55?.name || 'GrandCinema 55" TV'} — ₹${(sample55?.price || 35990).toLocaleString()} (${sample55?.subsidyPercent || 75}% subsidy + ₹${(sample55?.exchangeBonus || 8000).toLocaleString()} exchange bonus)\n• Max Exchange Bonus: Up to ₹${maxExchange.toLocaleString()}! Click the "All 108 TVs" tab to see the full list.`;
   }
-  return `Namaste! ${siteConfig.brandName} (${siteConfig.brandSub}) ke portal par aapka swagat hai (current page: ${currentRoute}).\n\n• Subsidy & Offers: 50%–80% monthly subsidy (8–12 months), ₹15,000 tak exchange bonus aur instant cashback.\n• All ${db.products.length} TVs: 24" se 85" tak har size me LED/QLED/OLED TVs aur Haryana/Maharashtra delivery options.\n• Subsidy Calculator & Apply Now: 30 seconds me monthly payout calculate karke online apply karein.\n• User Dashboard & Leaderboard: Loyalty badges (Bronze/Silver/Gold/Platinum) aur Refer-a-Friend (+500 pts) payein!`;
+  return `Hello! Welcome to the ${siteConfig.brandName} (${siteConfig.brandSub}) portal (current page: ${currentRoute}).\n\n• Subsidy & Offers: 50%–80% monthly subsidy (8–12 months), exchange bonus up to ₹15,000 and instant cashback.\n• All ${db.products.length} TVs: LED/QLED/OLED TVs in every size from 24" to 85", with Haryana/Maharashtra delivery options.\n• Subsidy Calculator & Apply Now: calculate your monthly payout in 30 seconds and apply online.\n• User Dashboard & Leaderboard: earn Loyalty badges (Bronze/Silver/Gold/Platinum) and Refer-a-Friend (+500 pts)!`;
 }
 
 app.post('/api/assistant/chat', async (req, res) => {
@@ -1895,7 +1902,7 @@ app.post('/api/assistant/chat', async (req, res) => {
   }).join('; ');
 
   const systemInstruction = `You are the official 24x7 AI Assistant for "${siteConfig.brandName} ${siteConfig.brandSub}" located at "${siteConfig.contactAddress}" (Helpline: ${siteConfig.contactPhone}, Email: ${siteConfig.contactEmail}).
-Language Rule: Always reply in the exact language/style the user uses (if Hindi/Hinglish, reply naturally in clear friendly Hinglish/Hindi; if English, reply in clear English). Keep answers helpful, complete, well-structured, and easy to follow without excessive length.
+Language Rule: Always reply in clear, simple English by default. Switch to Hindi/Hinglish only if the user explicitly asks you to. Keep answers helpful, complete, well-structured, and easy to follow without excessive length.
 
 Everything on this Website & How It Works:
 1. Home Page (route: home): Shows hero highlights, Top Offer & Monthly Subsidy strip (50%–80% Subsidy, 8–12 Month Payouts, Up to ₹15,000 Exchange Bonus, Up to 45% Discount, ${db.products.length} LED TVs), quick cards, and filterable TV grid with pagination.
@@ -2401,19 +2408,20 @@ app.put('/api/admin/applications/:id/status', requireAdmin, async (req, res) => 
     appItem.monthlySubsidyAmount = Math.round(appItem.totalSubsidyAmount / mo);
   }
 
-  // Email the applicant when the owner makes the final decision (Approved or Rejected).
-  // Verified / Under Review stay internal: the applicant keeps seeing "Pending".
-  let emailNotificationSent = null;
-  if ((appItem.status === 'Approved' || appItem.status === 'Rejected') && previousStatus !== appItem.status) {
-    try {
-      emailNotificationSent = await sendApplicantStatusEmail(appItem, appItem.status);
-    } catch (err: any) {
-      console.error('Applicant status email dispatch error:', err?.message || err);
-    }
-  }
+  // Answer right away: the decision must never wait on (or fail because of) an email provider.
+  const emailApplicant =
+    (appItem.status === 'Approved' || appItem.status === 'Rejected') && previousStatus !== appItem.status;
+  const decidedStatus = appItem.status;
 
   broadcastAdminEvent('application_updated', appItem);
-  res.json({ ...appItem, latestEmailNotification: emailNotificationSent });
+  res.json({ ...appItem, latestEmailNotification: null, applicantEmailQueued: emailApplicant });
+
+  if (emailApplicant) {
+    // Email the applicant in the background (Approved / Rejected only); the result shows under Email Alerts.
+    sendApplicantStatusEmail(appItem, decidedStatus)
+      .then(() => broadcastAdminEvent('application_updated', appItem))
+      .catch((err: any) => console.error('Applicant status email dispatch error:', err?.message || err));
+  }
 });
 
 app.delete('/api/admin/applications/:id', requireAdmin, (req, res) => {
