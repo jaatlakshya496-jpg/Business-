@@ -1080,7 +1080,7 @@ export default function ReferralLeaderboard({
   return (
     <div className="bg-white p-6 sm:p-8 rounded-3xl shadow-xl border border-blue-100 space-y-6">
       {/* Header Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-5">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-slate-100 pb-5">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="bg-amber-100 text-amber-900 text-xs font-black px-3 py-1 rounded-full uppercase tracking-wider inline-flex items-center space-x-1.5">

@@ -34,6 +34,35 @@ const publicStatusBadgeClass = (status?: string): string => {
     : 'bg-amber-100 text-amber-800';
 };
 
+// Questions shown in the FAQ section. The same list feeds the FAQ structured data below, so Google only ever sees
+// questions that are really visible on the page.
+const HOME_FAQS: { q: string; a: string }[] = [
+  {
+    q: 'What is the Sainex 50%–80% monthly subsidy program?',
+    a: 'Sainex LED TV Manufacturing Point (Pune, Maharashtra) offers direct factory-direct subsidy ranging from 50% to 80% on 108+ LED, QLED, and OLED TVs (24" to 85"), credited in convenient monthly installments over 8 to 12 months.'
+  },
+  {
+    q: 'Who is eligible to apply for the subsidy and offers?',
+    a: 'All customers across Maharashtra (Pune, Mumbai, Thane, Nagpur, etc.) and surrounding regions purchasing an eligible Sainex LED TV model can apply instantly online by submitting their purchase invoice and address proof.'
+  },
+  {
+    q: 'How do I choose between 8 and 12 months monthly payout?',
+    a: 'During the application or when using our Subsidy Calculator, you can select any payout duration between 8 and 12 months. Our system automatically computes your exact ₹/month credit.'
+  },
+  {
+    q: 'Can I combine old TV exchange bonus with the monthly subsidy?',
+    a: 'Yes! You can trade in your old CRT, LCD, or LED TV to receive an additional exchange bonus up to ₹15,000 on top of your 50%–80% subsidy and festive discounts.'
+  },
+  {
+    q: 'How long does application verification and status tracking take?',
+    a: 'Applications submitted with a valid purchase invoice and ID proof are verified within 24 to 48 hours. You can track live status and monthly schedule using your unique Application ID.'
+  },
+  {
+    q: 'What documents are required for successful approval?',
+    a: 'You need to upload your purchase invoice (showing TV model and purchase date), address proof (Aadhaar, utility bill, or voter ID), and ID/exchange proof if opting for old TV trade-in.'
+  }
+];
+
 // True only when the decision email for the current status really went out (not just "saved").
 const wasStatusEmailDelivered = (application: any): boolean =>
   Array.isArray(application?.emailNotifications) &&
@@ -344,7 +373,7 @@ export default function App() {
             </div>
 
             {/* Desktop Navigation Links */}
-            <nav className="hidden lg:flex items-center space-x-6 text-sm font-semibold text-slate-700">
+            <nav className="hidden min-[1340px]:flex items-center space-x-6 text-sm font-semibold text-slate-700">
               {navItems.map(item => (
                 <button
                   key={item.key}
@@ -366,7 +395,7 @@ export default function App() {
             </div>
 
             {/* Mobile menu button */}
-            <div className="lg:hidden flex items-center space-x-2">
+            <div className="min-[1340px]:hidden flex items-center space-x-2">
               <button
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
                 className="p-2 rounded-xl text-slate-700 hover:bg-slate-100">
@@ -378,7 +407,7 @@ export default function App() {
 
         {/* Mobile Menu Dropdown */}
         {mobileMenuOpen && (
-          <div className="lg:hidden bg-white border-b border-slate-200 px-4 pt-2 pb-6 space-y-3 shadow-xl">
+          <div className="min-[1340px]:hidden bg-white border-b border-slate-200 px-4 pt-2 pb-6 space-y-3 shadow-xl">
             {navItems.map(item => (
               <button
                 key={item.key}
@@ -1007,32 +1036,7 @@ function HomePage({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-5xl mx-auto">
-          {[
-            {
-              q: 'What is the Sainex 50%–80% monthly subsidy program?',
-              a: 'Sainex LED TV Manufacturing Point (Pune, Maharashtra) offers direct factory-direct subsidy ranging from 50% to 80% on 108+ LED, QLED, and OLED TVs (24" to 85"), credited in convenient monthly installments over 8 to 12 months.'
-            },
-            {
-              q: 'Who is eligible to apply for the subsidy and offers?',
-              a: 'All customers across Maharashtra (Pune, Mumbai, Thane, Nagpur, etc.) and surrounding regions purchasing an eligible Sainex LED TV model can apply instantly online by submitting their purchase invoice and address proof.'
-            },
-            {
-              q: 'How do I choose between 8 and 12 months monthly payout?',
-              a: 'During the application or when using our Subsidy Calculator, you can select any payout duration between 8 and 12 months. Our system automatically computes your exact ₹/month credit.'
-            },
-            {
-              q: 'Can I combine old TV exchange bonus with the monthly subsidy?',
-              a: 'Yes! You can trade in your old CRT, LCD, or LED TV to receive an additional exchange bonus up to ₹15,000 on top of your 50%–80% subsidy and festive discounts.'
-            },
-            {
-              q: 'How long does application verification and status tracking take?',
-              a: 'Applications submitted with a valid purchase invoice and ID proof are verified within 24 to 48 hours. You can track live status and monthly schedule using your unique Application ID.'
-            },
-            {
-              q: 'What documents are required for successful approval?',
-              a: 'You need to upload your purchase invoice (showing TV model and purchase date), address proof (Aadhaar, utility bill, or voter ID), and ID/exchange proof if opting for old TV trade-in.'
-            }
-          ].map((faq, i) => (
+          {HOME_FAQS.map((faq, i) => (
             <div key={i} className="bg-white p-7 rounded-3xl shadow-lg border border-blue-50 space-y-2.5">
               <h3 className="font-black text-[#071B3A] text-base sm:text-lg flex items-start space-x-3">
                 <span className="w-7 h-7 rounded-xl bg-blue-50 text-[#0757D5] font-black text-xs flex items-center justify-center shrink-0 mt-0.5">
@@ -1046,6 +1050,21 @@ function HomePage({
             </div>
           ))}
         </div>
+
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              '@context': 'https://schema.org',
+              '@type': 'FAQPage',
+              mainEntity: HOME_FAQS.map(faq => ({
+                '@type': 'Question',
+                name: faq.q,
+                acceptedAnswer: { '@type': 'Answer', text: faq.a }
+              }))
+            })
+          }}
+        />
       </section>
     </div>
   );
