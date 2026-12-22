@@ -18,5 +18,10 @@ jobs:
     steps:
       - name: Ping the server
         run: |
-          curl --silent --show-error --fail --max-time 90 --retry 2 --retry-delay 10 \
-            https://sainex-led-tv.onrender.com/api/health || echo "Server did not answer this time (it may be waking up)."
+          code=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 90 --retry 2 --retry-delay 10 \
+            https://sainex-led-tv.onrender.com/api/health || true)
+          if [ "$code" = "200" ]; then
+            echo "::notice::Server answered (HTTP 200)"
+          else
+            echo "::warning::Server did not answer properly (HTTP ${code:-none}). It may be waking up."
+          fi
