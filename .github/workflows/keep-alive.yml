@@ -1,0 +1,22 @@
+name: Keep server awake
+
+# Render's free plan puts the server to sleep after ~15 minutes without visitors. A sleeping server answers the
+# first visitor slowly (up to a minute) and forgets everything kept in memory. This pings it every 5 minutes
+# during the day (06:30-23:20 India time) so it stays awake. Outside those hours it is allowed to sleep, which
+# keeps the free Render hours (750 per month per account) from running out.
+# To pause it: Actions tab -> "Keep server awake" -> "..." -> Disable workflow.
+
+on:
+  schedule:
+    - cron: '*/5 1-17 * * *'   # 01:00-17:55 UTC = 06:30-23:25 IST
+  workflow_dispatch: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Ping the server
+        run: |
+          curl --silent --show-error --fail --max-time 90 --retry 2 --retry-delay 10 \
+            https://sainex-led-tv.onrender.com/api/health || echo "Server did not answer this time (it may be waking up)."
