@@ -1,8 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
-    { "source": "/admin", "destination": "https://sainex-led-tv.onrender.com/admin" },
-    { "source": "/admin/:path*", "destination": "https://sainex-led-tv.onrender.com/admin/:path*" },
     { "source": "/api/:path*", "destination": "https://sainex-led-tv.onrender.com/api/:path*" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]

@@ -40,5 +40,20 @@ export default defineConfig(() => {
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },
+    // Fix rolldown firebase resolution — externalize firebase modules
+    build: {
+      rollupOptions: {
+        external: ['firebase', 'firebase/auth', 'firebase/app', 'firebase/firestore'],
+        output: {
+          // Ensure firebase modules are bundled properly when not externalized
+          globals: {
+            firebase: 'firebase',
+            'firebase/auth': 'firebase',
+            'firebase/app': 'firebase',
+            'firebase/firestore': 'firebase',
+          },
+        },
+      },
+    },
   };
 });
