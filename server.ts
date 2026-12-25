@@ -738,23 +738,23 @@ async function sendOwnerEmailAlert(appData: any, isTest = false): Promise<EmailN
     <head>
       <meta charset="utf-8">
       <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #071B3A; margin: 0; padding: 24px; color: #1e293b; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #0f172a; margin: 0; padding: 24px; color: #e2e8f0; }
         .card { max-width: 620px; margin: 0 auto; background: #ffffff; border-radius: 20px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
-        .header { background: linear-gradient(135deg, #071B3A 0%, #0757D5 100%); padding: 28px; text-align: center; color: #ffffff; }
-        .brand { font-size: 13px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: #38bdf8; }
+        .header { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); padding: 28px; text-align: center; color: #e2e8f0; }
+        .brand { font-size: 13px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: #08d9d6; }
         .title { font-size: 22px; font-weight: 900; margin: 8px 0 0 0; }
-        .badge { display: inline-block; padding: 4px 12px; background: #f59e0b; color: #071B3A; font-weight: 800; font-size: 12px; border-radius: 999px; margin-top: 10px; }
+        .badge { display: inline-block; padding: 4px 12px; background: #06b6d4; color: #0f172a; font-weight: 800; font-size: 12px; border-radius: 999px; margin-top: 10px; }
         .content { padding: 28px; }
-        .highlight-box { background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 14px; padding: 16px; margin-bottom: 20px; }
-        .highlight-title { font-size: 12px; font-weight: 800; text-transform: uppercase; color: #065f46; }
-        .highlight-val { font-size: 24px; font-weight: 900; color: #047857; margin-top: 4px; }
+        .highlight-box { background: #0e4a7e; border: 1px solid #08d9d6; border-radius: 14px; padding: 16px; margin-bottom: 20px; }
+        .highlight-title { font-size: 12px; font-weight: 800; text-transform: uppercase; color: #06bdae; }
+        .highlight-val { font-size: 24px; font-weight: 900; color: #08d9d6; margin-top: 4px; }
         .grid { width: 100%; border-collapse: collapse; margin-top: 12px; }
-        .grid td { padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-size: 13px; }
+        .grid td { padding: 10px 0; border-bottom: 1px solid #1e293b; font-size: 13px; }
         .label { color: #64748b; font-weight: 600; width: 38%; }
-        .value { color: #0f172a; font-weight: 700; }
+        .value { color: #e2e8f0; font-weight: 700; }
         .btn-wrap { text-align: center; margin-top: 28px; }
-        .btn { display: inline-block; background: #0757D5; color: #ffffff; font-weight: 800; font-size: 14px; padding: 14px 28px; border-radius: 12px; text-decoration: none; }
-        .footer { background: #f8fafc; padding: 16px; text-align: center; font-size: 11px; color: #94a3b8; border-top: 1px solid #e2e8f0; }
+        .btn { display: inline-block; background: #08d9d6; color: #0f172a; font-weight: 800; font-size: 14px; padding: 14px 28px; border-radius: 12px; text-decoration: none; }
+        .footer { background: #0f172a; padding: 16px; text-align: center; font-size: 11px; color: #64748b; border-top: 1px solid #1e293b; }
       </style>
     </head>
     <body>
@@ -858,18 +858,18 @@ async function sendContactMessageEmailAlert(msgData: any): Promise<EmailNotifica
     <head>
       <meta charset="utf-8">
       <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #071B3A; margin: 0; padding: 24px; color: #1e293b; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #0f172a; margin: 0; padding: 24px; color: #e2e8f0; }
         .card { max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 18px; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.2); }
-        .header { background: linear-gradient(135deg, #071B3A 0%, #0757D5 100%); padding: 26px; text-align: center; color: #ffffff; }
-        .brand { font-size: 12px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: #38bdf8; }
+        .header { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); padding: 26px; text-align: center; color: #e2e8f0; }
+        .brand { font-size: 12px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: #08d9d6; }
         .title { font-size: 21px; font-weight: 900; margin: 8px 0 0 0; }
         .content { padding: 26px; font-size: 14px; line-height: 1.6; }
-        .msg-box { background: #f8fafc; border-left: 4px solid #0757D5; padding: 16px; border-radius: 8px; margin: 16px 0; white-space: pre-wrap; color: #0f172a; }
+        .msg-box { background: #0e4a7e; border-left: 4px solid #08d9d6; padding: 16px; border-radius: 8px; margin: 16px 0; white-space: pre-wrap; color: #e2e8f0; }
         .grid { width: 100%; border-collapse: collapse; margin-top: 10px; }
-        .grid td { padding: 9px 0; border-bottom: 1px solid #f1f5f9; font-size: 13px; }
+        .grid td { padding: 9px 0; border-bottom: 1px solid #1e293b; font-size: 13px; }
         .label { color: #64748b; font-weight: 600; width: 35%; }
-        .value { color: #0f172a; font-weight: 700; }
-        .footer { background: #f8fafc; padding: 14px; text-align: center; font-size: 11px; color: #94a3b8; border-top: 1px solid #e2e8f0; }
+        .value { color: #e2e8f0; font-weight: 700; }
+        .footer { background: #0f172a; padding: 14px; text-align: center; font-size: 11px; color: #64748b; border-top: 1px solid #1e293b; }
       </style>
     </head>
     <body>
@@ -954,10 +954,10 @@ async function sendDocumentUploadEmailAlert(appData: any, addedDocs: any[]): Pro
     <!DOCTYPE html>
     <html>
     <head><meta charset="utf-8"></head>
-    <body style="font-family: sans-serif; background: #071B3A; padding: 24px; color: #1e293b;">
+    <body style="font-family: sans-serif; background: #0f172a; padding: 24px; color: #e2e8f0;">
       <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 16px; overflow: hidden;">
-        <div style="background: linear-gradient(135deg, #071B3A 0%, #0757D5 100%); color: #ffffff; padding: 24px; text-align: center;">
-          <div style="font-size: 12px; font-weight: 800; color: #38bdf8;">SAINEX LED TV MANUFACTURING POINT</div>
+        <div style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: #e2e8f0; padding: 24px; text-align: center;">
+          <div style="font-size: 12px; font-weight: 800; color: #08d9d6;">SAINEX LED TV MANUFACTURING POINT</div>
           <h2 style="margin: 8px 0 0 0;">📎 Additional Documents Uploaded</h2>
         </div>
         <div style="padding: 24px; font-size: 14px; line-height: 1.6;">
@@ -1040,19 +1040,19 @@ async function sendApplicantStatusEmail(
     <head>
       <meta charset="utf-8">
       <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f1f5f9; margin: 0; padding: 24px; color: #1e293b; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; margin: 0; padding: 24px; color: #1e293b; }
         .card { max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 18px; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.1); }
-        .header { background: ${bannerColor}; padding: 28px; text-align: center; color: #ffffff; }
-        .brand { font-size: 12px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; opacity: 0.9; }
+        .header { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); padding: 28px; text-align: center; color: #e2e8f0; }
+        .brand { font-size: 12px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; opacity: 0.9; color: #08d9d6; }
         .title { font-size: 21px; font-weight: 900; margin: 8px 0 0 0; }
-        .badge { display: inline-block; padding: 5px 14px; background: ${badgeBg}; color: ${badgeText}; font-weight: 800; font-size: 12px; border-radius: 999px; margin-top: 12px; }
+        .badge { display: inline-block; padding: 5px 14px; background: #08d9d6; color: #0f172a; font-weight: 800; font-size: 12px; border-radius: 999px; margin-top: 12px; }
         .content { padding: 28px; font-size: 14px; line-height: 1.6; }
-        .remarks-box { background: #f8fafc; border-left: 4px solid ${isVerified ? '#059669' : '#dc2626'}; padding: 14px 16px; border-radius: 8px; margin: 18px 0; }
+        .remarks-box { background: #e2e8f0; border-left: 4px solid #08d9d6; padding: 14px 16px; border-radius: 8px; margin: 18px 0; }
         .grid { width: 100%; border-collapse: collapse; margin-top: 12px; }
-        .grid td { padding: 9px 0; border-bottom: 1px solid #f1f5f9; font-size: 13px; }
+        .grid td { padding: 9px 0; border-bottom: 1px solid #1e293b; font-size: 13px; }
         .label { color: #64748b; font-weight: 600; width: 42%; }
         .value { color: #0f172a; font-weight: 700; }
-        .footer { background: #f8fafc; padding: 16px; text-align: center; font-size: 11px; color: #94a3b8; border-top: 1px solid #e2e8f0; }
+        .footer { background: #0f172a; padding: 16px; text-align: center; font-size: 11px; color: #64748b; border-top: 1px solid #1e293b; }
       </style>
     </head>
     <body>
