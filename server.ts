@@ -7,7 +7,6 @@ import { fileURLToPath } from 'url';
 import nodemailer from 'nodemailer';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { isVerifiedApplicationOwner, type VerifiedCustomer } from './src/customer-security.ts';
-import { InvalidDocumentError, validateDocumentUpload } from './src/document-security.ts';
 import { shouldCreditReferralReward } from './src/referral-security.ts';
 import {
   deleteApplicationRecord,
@@ -16,14 +15,13 @@ import {
   isSupabaseConfigured,
   loadApplications,
   persistApplication,
-  uploadPrivateDocument,
 } from './supabase-store.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-app.use(express.json({ limit: '36mb' }));
+app.use(express.json({ limit: '1mb' }));
 
 // Production sessions must use an independently provisioned secret, never the admin passcode.
 const configuredSessionSecret = String(process.env.SESSION_SECRET || '').trim();
@@ -123,34 +121,6 @@ async function getStoredDocument(appId: string, storagePath: string) {
     mimeType: String(document.mimeType || stored.mimeType),
     filename: String(document.name || 'document'),
   };
-}
-
-async function storeUploadedDocument(
-  appId: string,
-  docItem: Record<string, unknown>
-): Promise<{ name: string; type: string; size: string; mimeType: string; storagePath: string }> {
-  const validated = validateDocumentUpload(docItem);
-  const safeAppId = String(appId || '').replace(/[^a-zA-Z0-9_-]/g, '');
-  if (!safeAppId) throw new Error('Invalid application ID for document storage.');
-  const storagePath = `applications/${safeAppId}/${crypto.randomBytes(16).toString('hex')}-${validated.name}`;
-  await uploadPrivateDocument(storagePath, validated.bytes, validated.mimeType);
-  return {
-    name: validated.name,
-    type: validated.type,
-    size: validated.size,
-    mimeType: validated.mimeType,
-    storagePath,
-  };
-}
-
-async function cleanupStoredDocuments(documents: Array<{ storagePath: string }>): Promise<void> {
-  const results = await Promise.allSettled(
-    documents.map(document => deletePrivateDocument(document.storagePath))
-  );
-  const failedCount = results.filter(result => result.status === 'rejected').length;
-  if (failedCount > 0) {
-    console.error(`Failed to clean up ${failedCount} unreferenced private document(s).`);
-  }
 }
 
 function resolveDocumentDownloadUrl(appId: string, storagePath: string): string | null {
@@ -485,7 +455,7 @@ let siteConfig = {
   howItWorksSteps: [
     { step: '01', title: 'Pick TV & Subsidy (50%-80%)', desc: 'Choose from 108+ Sainex LED TVs (24" to 85") and pick your 50% to 80% subsidy benefit.' },
     { step: '02', title: 'Select 8 to 12 Month Plan', desc: 'Pick your convenient monthly subsidy payout schedule from 8 to 12 months.' },
-    { step: '03', title: 'Apply & Upload Invoice', desc: 'Submit your details, exchange/discount option, and attach invoice & ID proof.' },
+    { step: '03', title: 'Submit Your Application', desc: 'Enter your accurate contact and purchase details, then submit your application.' },
     { step: '04', title: 'Get Monthly Subsidy Credit', desc: 'Track status live and receive your approved monthly benefit & cashback.' }
   ],
   contactPhone: '1800-123-4567',
@@ -784,7 +754,6 @@ async function sendOwnerEmailAlert(appData: any, isTest = false): Promise<EmailN
             <tr><td class="label">Old TV Exchange:</td><td class="value">${escapeXml(appData.exchangeIncluded || 'No')}</td></tr>
             <tr><td class="label">Invoice Ref:</td><td class="value">${escapeXml(appData.purchaseInvoiceDetails || 'N/A')} (${escapeXml(appData.purchaseDate || 'N/A')})</td></tr>
             <tr><td class="label">Submission Date:</td><td class="value">${escapeXml(appData.date || new Date().toLocaleDateString('en-GB'))}</td></tr>
-            <tr><td class="label">Documents Attached:</td><td class="value">${appData.documents?.length || 0} file(s)</td></tr>
           </table>
           <div class="btn-wrap">
             <a href="/admin" class="btn">Open Owner Admin Portal to Verify Application</a>
@@ -942,73 +911,6 @@ async function sendContactMessageEmailAlert(msgData: any): Promise<EmailNotifica
   return logEntry;
 }
 
-async function sendDocumentUploadEmailAlert(appData: any, addedDocs: any[]): Promise<EmailNotificationLog | null> {
-  if (!emailConfig.enabled) return null;
-  const recipient = (emailConfig.ownerEmail || 'lakshyagamer6067@gmail.com').trim();
-  if (!recipient) return null;
-
-  const cleanName = String(appData.fullName || 'Applicant').replace(/[\r\n]+/g, ' ');
-  const subject = `📎 [DOCUMENTS UPLOADED] ${String(appData.id || '')}: ${cleanName} attached ${addedDocs.length} document(s)`;
-  const docListHtml = addedDocs
-    .map(d => `<li><strong>${escapeXml(d.type || 'Document')}:</strong> ${escapeXml(d.name || 'file')} (${escapeXml(d.size || '')})</li>`)
-    .join('');
-
-  const htmlBody = `
-    <!DOCTYPE html>
-    <html>
-    <head><meta charset="utf-8"></head>
-    <body style="font-family: sans-serif; background: #171923; padding: 24px; color: #1e293b;">
-      <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 16px; overflow: hidden;">
-        <div style="background: linear-gradient(135deg, #171923 0%, #7C3AED 100%); color: #ffffff; padding: 24px; text-align: center;">
-          <div style="font-size: 12px; font-weight: 800; color: #38bdf8;">SAINEX LED TV MANUFACTURING POINT</div>
-          <h2 style="margin: 8px 0 0 0;">📎 Additional Documents Uploaded</h2>
-        </div>
-        <div style="padding: 24px; font-size: 14px; line-height: 1.6;">
-          <p><strong>Applicant:</strong> ${escapeXml(appData.fullName)} (${escapeXml(appData.id)})</p>
-          <p><strong>Mobile / Email:</strong> ${escapeXml(appData.mobile)} • ${escapeXml(appData.email)}</p>
-          <p><strong>Newly Attached Files (${addedDocs.length}):</strong></p>
-          <ul>${docListHtml}</ul>
-          <p style="font-size: 12px; color: #64748b;">Total documents now on file: ${(appData.documents || []).length}. Open the Admin Portal to inspect and verify.</p>
-        </div>
-      </div>
-    </body>
-    </html>
-  `;
-
-  const dispatch = await deliverOutboundEmail({
-    to: recipient,
-    cc: emailConfig.secondaryEmail || undefined,
-    replyTo: appData.email || undefined,
-    subject,
-    html: htmlBody,
-    text: `${appData.fullName} (${appData.id}) uploaded ${addedDocs.length} new document(s): ${addedDocs.map(d => d.name).join(', ')}`
-  });
-
-  const logEntry: EmailNotificationLog = {
-    id: 'email-doc-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
-    recipient,
-    recipientType: 'Owner',
-    statusTrigger: 'Documents Uploaded',
-    subject,
-    previewText: `${appData.fullName} (${appData.id}) uploaded ${addedDocs.length} verification document(s)`,
-    htmlBody,
-    status: dispatch.status,
-    applicationId: appData.id,
-    applicantName: appData.fullName,
-    sentAt: new Date().toISOString(),
-    deliveryType: dispatch.deliveryType,
-    errorMessage: dispatch.errorMessage,
-    details: { documentsAdded: addedDocs.length }
-  };
-
-  db.emailLogs = db.emailLogs || [];
-  db.emailLogs.unshift(logEntry);
-  if (db.emailLogs.length > 100) db.emailLogs.pop();
-
-  broadcastAdminEvent('new_email_notification', logEntry);
-  return logEntry;
-}
-
 async function sendApplicantStatusEmail(
   appData: any,
   nextStatus: 'Verified' | 'Approved' | 'Rejected'
@@ -1042,8 +944,8 @@ async function sendApplicantStatusEmail(
   const introText = isApproved
     ? `Congratulations, ${safeFullName}! Your subsidy application (${escapeXml(appData.id)}) has been approved by Sainex LED TV Manufacturing Point. Your monthly subsidy plan is now active — the details are below.`
     : isVerified
-    ? `Great news, ${safeFullName}! Our verification desk at Sainex LED TV Manufacturing Point has verified your invoice and identity documents. Your application is now queued for final payout approval.`
-    : `Dear ${safeFullName}, after reviewing your subsidy application (${escapeXml(appData.id)}), our verification team could not clear it at this stage. Please review the remarks below and re-upload valid documents if applicable.`;
+    ? `Great news, ${safeFullName}! Our verification desk at Sainex LED TV Manufacturing Point has reviewed your application. Your application is now queued for final payout approval.`
+    : `Dear ${safeFullName}, after reviewing your subsidy application (${escapeXml(appData.id)}), our verification team could not clear it at this stage. Please review the remarks below and contact support for next steps.`;
 
   const htmlBody = `
     <!DOCTYPE html>
@@ -1077,7 +979,7 @@ async function sendApplicantStatusEmail(
           <p>${introText}</p>
           <div class="remarks-box">
             <strong>${isVerified ? 'Verification Remarks' : 'Remarks from our team'}:</strong><br>
-            ${escapeXml(appData.adminRemarks || (isApproved ? 'Approved with monthly subsidy plan.' : isVerified ? 'Documents verified cleanly. Moving to final approval.' : 'Submitted documents did not match invoice verification criteria.'))}
+            ${escapeXml(appData.adminRemarks || (isApproved ? 'Approved with monthly subsidy plan.' : isVerified ? 'Application details reviewed. Moving to final approval.' : 'Application could not be cleared at this stage.'))}
           </div>
           <table class="grid">
             <tr><td class="label">Application ID:</td><td class="value">${escapeXml(appData.id)}</td></tr>
@@ -1238,7 +1140,6 @@ app.get('/api/applications/:id', async (req, res) => {
     status: appItem.status,
     date: appItem.date,
     adminRemarks: appItem.adminRemarks,
-    documentsCount: Array.isArray(appItem.documents) ? appItem.documents.length : 0,
     emailNotifications: Array.isArray(appItem.emailNotifications) ? appItem.emailNotifications : []
   });
 });
@@ -1728,22 +1629,6 @@ app.post('/api/applications', async (req, res) => {
 
   const randomId = `APP${new Date().getFullYear()}-${crypto.randomBytes(8).toString('hex').toUpperCase()}`;
   const referralCodeInput = String(body.referralCode || '').trim().toUpperCase();
-  const rawDocs = Array.isArray(body.documents) ? body.documents : [];
-  if (rawDocs.length > 5) {
-    return res.status(400).json({ error: 'A maximum of five documents may be attached.' });
-  }
-
-  let verifiedUploader: VerifiedCustomer | null = null;
-  if (rawDocs.length > 0) {
-    verifiedUploader = await resolveCustomerFromRequest(req);
-    if (!verifiedUploader) {
-      return res.status(401).json({ error: 'Sign in with a verified customer account before uploading documents.' });
-    }
-    if (!isVerifiedApplicationOwner(verifiedUploader, { email })) {
-      return res.status(403).json({ error: 'The verified customer email must match the application email.' });
-    }
-  }
-
   let referrerApp: any = null;
   if (referralCodeInput) {
     referrerApp = db.applications.find(
@@ -1753,7 +1638,6 @@ app.post('/api/applications', async (req, res) => {
     ) || null;
   }
 
-  const documents: Array<{ name: string; type: string; size: string; mimeType: string; storagePath: string }> = [];
   const newApp = {
     id: randomId,
     fullName,
@@ -1773,7 +1657,7 @@ app.post('/api/applications', async (req, res) => {
     exchangeIncluded: String(body.exchangeIncluded || 'No').trim(),
     purchaseDate: String(body.purchaseDate || '').trim(),
     purchaseInvoiceDetails: String(body.purchaseInvoiceDetails || '').trim(),
-    documents,
+    documents: [],
     referralCode: 'SNX-REF-' + crypto.randomBytes(8).toString('hex').toUpperCase(),
     referredBy: referrerApp ? referrerApp.referralCode : '',
     referredByApplicationId: referrerApp ? referrerApp.id : '',
@@ -1789,27 +1673,9 @@ app.post('/api/applications', async (req, res) => {
     adminRemarks: `Application submitted for ${subsidyPercent}% Subsidy (${subsidyMonths} months @ ₹${monthlySubsidyAmount.toLocaleString()}/mo). Awaiting admin verification.`
   };
 
-  const storedDocuments: Array<{ storagePath: string }> = [];
-  try {
-    for (const document of rawDocs) {
-      const stored = await storeUploadedDocument(randomId, document);
-      documents.push(stored);
-      storedDocuments.push(stored);
-    }
-  } catch (error) {
-    await cleanupStoredDocuments(storedDocuments);
-    if (error instanceof InvalidDocumentError) {
-      return res.status(400).json({ error: error.message });
-    }
-    console.error('Private document storage failed:', error instanceof Error ? error.message : 'Unknown error');
-    return res.status(503).json({ error: 'Documents could not be stored securely. Please try again later.' });
-  }
-
-  newApp.documents = documents;
   try {
     await persistApplication(newApp);
   } catch (error) {
-    await cleanupStoredDocuments(storedDocuments);
     console.error('Application persistence failed:', error instanceof Error ? error.message : 'Unknown error');
     return res.status(503).json({ error: 'Applications are temporarily unavailable. Please try again later.' });
   }
@@ -1823,55 +1689,6 @@ app.post('/api/applications', async (req, res) => {
 
   broadcastAdminEvent('new_application', newApp);
   res.status(201).json(newApp);
-});
-
-app.post('/api/applications/:id/documents', async (req, res) => {
-  const customer = await resolveCustomerFromRequest(req);
-  if (!customer) {
-    return res.status(401).json({ error: 'Sign in with a verified customer account before uploading documents.' });
-  }
-
-  const idParam = String(req.params.id || '').trim().toLowerCase();
-  const appItem = db.applications.find(a => a.id.toLowerCase() === idParam);
-  if (!appItem || !isVerifiedApplicationOwner(customer, { email: appItem.email })) {
-    return res.status(404).json({ error: 'Application ID not found.' });
-  }
-  const docs = Array.isArray(req.body?.documents) ? req.body.documents : [];
-  if (docs.length === 0) {
-    return res.status(400).json({ error: 'No documents provided.' });
-  }
-  if (docs.length > 5 || (appItem.documents || []).length + docs.length > 5) {
-    return res.status(400).json({ error: 'An application may contain a maximum of five documents.' });
-  }
-
-  const cleanDocs: Array<{ name: string; type: string; size: string; mimeType: string; storagePath: string }> = [];
-  try {
-    for (const document of docs) {
-      cleanDocs.push(await storeUploadedDocument(appItem.id, document));
-    }
-  } catch (error) {
-    await cleanupStoredDocuments(cleanDocs);
-    if (error instanceof InvalidDocumentError) {
-      return res.status(400).json({ error: error.message });
-    }
-    console.error('Private document storage failed:', error instanceof Error ? error.message : 'Unknown error');
-    return res.status(503).json({ error: 'Documents could not be stored securely. Please try again later.' });
-  }
-
-  const updatedApplication = { ...appItem, documents: [...(appItem.documents || []), ...cleanDocs] };
-  try {
-    await persistApplication(updatedApplication);
-  } catch (error) {
-    await cleanupStoredDocuments(cleanDocs);
-    console.error('Application persistence failed:', error instanceof Error ? error.message : 'Unknown error');
-    return res.status(503).json({ error: 'Documents could not be attached. Please try again later.' });
-  }
-  Object.assign(appItem, updatedApplication);
-  sendDocumentUploadEmailAlert(appItem, cleanDocs).catch(err => {
-    console.error('Document upload email alert error:', err?.message || err);
-  });
-  broadcastAdminEvent('application_updated', appItem);
-  res.json({ success: true, id: appItem.id, documents: appItem.documents });
 });
 
 app.post('/api/contact', async (req, res) => {
@@ -1918,7 +1735,7 @@ function buildCatalogAssistantFallback(userMessage: string, currentRoute: string
     return `At Sainex LED TV Manufacturing Point (Pune, Maharashtra) you can get a direct monthly subsidy of 50% to 80%, spread over a plan of 8 to 12 months (8, 9, 10, 11 or 12 months).\n\n• Example: if a 43" LED TV costs ₹22,990 and you choose 80% subsidy (12 months), the total subsidy is ₹18,392 (~₹1,533/month).\n• To see the exact figures, open the "Subsidy Calculator" page or click "Apply Now" directly.`;
   }
   if (q.includes('track') || q.includes('document') || q.includes('upload') || q.includes('invoice')) {
-    return `Uploading documents and tracking your application is easy:\n\n1. While applying you can attach your Purchase Invoice, Address Proof and ID/Exchange Proof (PDF/JPG/PNG, max 5MB) — or upload them later on the "Documents Required" page using your Application ID.\n2. To check your status, enter your Application ID in the "Track" tab.\n3. Open the "User Dashboard" for your Loyalty Points and Refer-a-Friend link.`;
+    return `You can submit your accurate purchase and contact details on the Apply page. File uploads are not available through this website. For questions about your application, use the Contact page.\n\nTo check your status, enter your Application ID in the Track tab. Open the User Dashboard for your Loyalty Points and referral link.`;
   }
   if (q.includes('43') || q.includes('55') || q.includes('exchange') || q.includes('tv') || q.includes('price') || q.includes('offer')) {
     const sample43 = db.products.find(p => p.size === '43 Inch');
@@ -1962,14 +1779,13 @@ Everything on this Website & How It Works:
 2. Subsidy & Offers Page (route: offers): Features ${db.offers.length}+ verified factory-direct offers categorized by 50%-80% Subsidy, Exchange Offer, Cashback, and Special Discount across all 9 screen sizes, with an interactive 8 to 12 month payout preview toggle.
 3. All ${db.products.length} TVs Catalog Page (route: products): Displays all ${db.products.length} LED/QLED/Mini-LED/OLED models across all 9 screen sizes: ${sizesSummary}. Users can search by model/SKU (SNX-TV-...), filter by size or offer type, sort by highest subsidy/price/exchange bonus, and preview monthly credit across 8, 9, 10, 11, or 12 months.
 4. Subsidy Calculator / Eligibility Page (route: eligibility): Lets customers pick any TV size & model, select a subsidy rate (50%, 55%, 60%, 65%, 70%, 75%, or 80%), pick a monthly duration (8, 9, 10, 11, or 12 months), toggle old TV exchange bonus, pick their Maharashtra district (Pune, Mumbai, Thane, Nagpur, etc.), and see exact Monthly Subsidy Credit (₹/month), Total Subsidy, and Net Effective Cost before clicking "Continue to Apply".
-5. Apply Now Page (route: apply): Customers submit Full Name, Mobile, Email, Address, Maharashtra District, PIN Code, Benefit Category, Subsidy % (50%-80%), Monthly Duration (8-12 months), Exchange option, TV Model, Purchase Date, Invoice Number, and optional documents (Purchase Invoice, Address Proof, ID/Exchange Proof up to 5MB JPG/PNG/PDF). Upon submitting, they instantly get a unique Application ID and it goes directly to Sainex's verification team.
-6. Upload Documents Page (route: documents): Customers enter their Application ID to attach additional invoice/ID/address/exchange documents.
+5. Apply Now Page (route: apply): Customers submit accurate contact, purchase, and selected offer information. File uploads are not available. A unique Application ID is returned after submission.
 7. Track Application Page (route: track): Customers enter their Application ID to check live status (Pending until the owner approves or rejects -> Approved -> Monthly Payout Active; if rejected, the reason is shown in the remarks), exact monthly ₹ credit, and remarks.
 8. Contact Page (route: contact): Direct support message form + Pune, Maharashtra manufacturing office address, phone (${siteConfig.contactPhone}), and email (${siteConfig.contactEmail}).
 
 User is currently viewing page: "${currentRoute}".
 Important Rules:
-- Answer any question the user asks (about TVs, sizes, prices, monthly 8-12 month 50%-80% subsidy calculation, exchange bonus, how to apply, where to click on the site, tracking, documents, or general LED TV technical advice).
+- Answer any question the user asks (about TVs, sizes, prices, monthly 8-12 month 50%-80% subsidy calculation, exchange bonus, how to apply, where to click on the site, tracking, or general LED TV technical advice).
 - Never mention government schemes; all subsidies & offers are provided directly by Sainex LED TV Manufacturing Point, Pune, Maharashtra.`;
 
   // 1. Primary: Groq API (OpenAI-compatible endpoint)
@@ -2698,7 +2514,7 @@ async function startServer() {
     if (isProd) {
       throw new Error('Supabase persistence is required in production.');
     }
-    console.warn('[persistence] Supabase is not configured; application writes and document uploads will be unavailable.');
+    console.warn('[persistence] Supabase is not configured; application writes will be unavailable.');
   } else {
     db.applications = await loadApplications();
     console.log(`[persistence] Loaded ${db.applications.length} persisted application(s).`);

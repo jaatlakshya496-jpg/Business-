@@ -110,27 +110,6 @@ export async function deleteApplicationRecord(applicationId: string): Promise<vo
   await ensureSuccess(response, 'Deleting persisted application');
 }
 
-export async function uploadPrivateDocument(
-  storagePath: string,
-  bytes: Buffer,
-  mimeType: string
-): Promise<void> {
-  const config = getConfig();
-  const encodedPath = safeStoragePath(storagePath);
-  const response = await fetch(
-    `${config.baseUrl}/storage/v1/object/${encodeURIComponent(config.bucket)}/${encodedPath}`,
-    {
-      method: 'POST',
-      headers: requestHeaders(config, {
-        'Content-Type': mimeType,
-        'x-upsert': 'false',
-      }),
-      body: Uint8Array.from(bytes).buffer,
-    }
-  );
-  await ensureSuccess(response, 'Storing private document');
-}
-
 export async function downloadPrivateDocument(storagePath: string): Promise<StoredDocument | null> {
   const config = getConfig();
   const encodedPath = safeStoragePath(storagePath);

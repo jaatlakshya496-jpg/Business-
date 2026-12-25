@@ -20,7 +20,7 @@ const QUICK_PROMPTS = [
   'What is on this website and how do I apply?',
   'How does the 50%–80% monthly subsidy (8–12 months) work?',
   'Suggest the best 43" or 55" LED TV and exchange offer',
-  'How do I track my application or upload documents?'
+  'How do I track my application?'
 ];
 
 export default function AiAssistantWidget({ brandName, currentRoute, onNavigate, openTrigger }: AiAssistantWidgetProps) {

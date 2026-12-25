@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import {
   Tv, ShieldCheck, Tag, Search, Phone, Mail, MapPin,
-  CheckCircle2, Clock, ChevronRight, Menu, X, ArrowRight, Upload,
-  Check, RefreshCw, HelpCircle, Sparkles, FileText, Percent, Calendar,
+  CheckCircle2, Clock, ChevronRight, Menu, X, ArrowRight,
+  Check, RefreshCw, HelpCircle, Sparkles, Percent, Calendar,
   Repeat, Gift, ChevronLeft, Calculator, Star, Quote, ThumbsUp, Award, Download, MessageCircle, Share2,
   Users, Copy, Link2, LogIn, LogOut, UserPlus
 } from 'lucide-react';
@@ -43,7 +43,7 @@ const HOME_FAQS: { q: string; a: string }[] = [
   },
   {
     q: 'Who is eligible to apply for the subsidy and offers?',
-    a: 'All customers across Maharashtra (Pune, Mumbai, Thane, Nagpur, etc.) and surrounding regions purchasing an eligible Sainex LED TV model can apply instantly online by submitting their purchase invoice and address proof.'
+    a: 'Customers can choose an eligible Sainex LED TV model and submit accurate purchase and contact details through the online application.'
   },
   {
     q: 'How do I choose between 8 and 12 months monthly payout?',
@@ -58,8 +58,8 @@ const HOME_FAQS: { q: string; a: string }[] = [
     a: 'Applications submitted with a valid purchase invoice and ID proof are verified within 24 to 48 hours. You can track live status and monthly schedule using your unique Application ID.'
   },
   {
-    q: 'What documents are required for successful approval?',
-    a: 'You need to upload your purchase invoice (showing TV model and purchase date), address proof (Aadhaar, utility bill, or voter ID), and ID/exchange proof if opting for old TV trade-in.'
+    q: 'What information should I have ready when applying?',
+    a: 'Have your purchase or booking date, invoice number, selected TV model, and accurate contact details ready. Applications can be submitted without uploading files.'
   }
 ];
 
@@ -105,7 +105,7 @@ const HARYANA_DISTRICT_OFFERS: Record<string, { eta: string; localOffer: string 
   Panchkula: { eta: '24-Hour Hub Dispatch', localOffer: 'VIP 4K Calibration & Wall Installation' },
   Kurukshetra: { eta: '24-48 Hour Regional Dispatch', localOffer: 'Free Wall-Mount + 48h Express Setup' },
   Sirsa: { eta: '48-Hour District Hub Delivery', localOffer: 'Extra ₹1,500 Old CRT/LED Exchange Bonus' },
-  Bhiwani: { eta: '48-Hour District Hub Delivery', localOffer: 'Free Doorstep Document Pickup & Setup' },
+  Bhiwani: { eta: '48-Hour District Hub Delivery', localOffer: 'Setup information available on request' },
   Yamunanagar: { eta: '24-48 Hour Regional Dispatch', localOffer: 'Free Surge Guard + Priority Installation' },
   Rewari: { eta: '24-Hour Hub Dispatch', localOffer: 'Extra ₹1,000 Exchange + Free Wall-Mount' },
   Jhajjar: { eta: '24-Hour Hub Dispatch', localOffer: 'Priority Subsidy Approval + Free Setup' },
@@ -120,7 +120,6 @@ type PublicRoute =
   | 'products'
   | 'eligibility'
   | 'apply'
-  | 'documents'
   | 'track'
   | 'dashboard'
   | 'contact'
@@ -160,7 +159,7 @@ const DEFAULT_SITE_CONFIG = {
   howItWorksSteps: [
     { step: '01', title: 'Pick TV & Subsidy (50%-80%)', desc: 'Choose from 108+ Sainex LED TVs (24" to 85") and pick your 50% to 80% subsidy benefit.' },
     { step: '02', title: 'Select 8 to 12 Month Plan', desc: 'Pick your convenient monthly subsidy payout schedule from 8 to 12 months.' },
-    { step: '03', title: 'Apply & Upload Invoice', desc: 'Submit your details, exchange/discount option, and attach invoice & ID proof.' },
+    { step: '03', title: 'Submit Your Application', desc: 'Enter your accurate contact and purchase details, then submit your application.' },
     { step: '04', title: 'Get Monthly Subsidy Credit', desc: 'Track status live and receive your approved monthly benefit & cashback.' }
   ],
   contactPhone: '1800-123-4567',
@@ -338,7 +337,6 @@ export default function App() {
     { key: 'products', label: siteConfig.navLabels?.products || 'All 108 TVs', visible: siteConfig.navVisibility?.products !== false },
     { key: 'eligibility', label: siteConfig.navLabels?.eligibility || 'Subsidy Calculator', visible: siteConfig.navVisibility?.eligibility !== false },
     { key: 'apply', label: siteConfig.navLabels?.apply || 'Apply Now', visible: siteConfig.navVisibility?.apply !== false },
-    { key: 'documents', label: 'Documents Required', visible: true },
     { key: 'track', label: siteConfig.navLabels?.track || 'Track', visible: siteConfig.navVisibility?.track !== false },
     { key: 'dashboard', label: 'User Dashboard', visible: true },
     { key: 'contact', label: siteConfig.navLabels?.contact || 'Contact', visible: siteConfig.navVisibility?.contact !== false },
@@ -452,7 +450,6 @@ export default function App() {
             }}
           />
         )}
-        {currentRoute === 'documents' && <DocumentsPage navigateTo={navigateTo} firebaseUser={firebaseUser} />}
         {currentRoute === 'track' && (
           <TrackPage
             initialTrackId={activeApplicantId}
@@ -526,7 +523,6 @@ export default function App() {
               <h3 className="text-sm font-bold uppercase tracking-wider text-[#6EE7B7] mb-4">Services & Support</h3>
               <ul className="space-y-2.5 text-sm text-slate-300">
                 <li><button onClick={() => navigateTo('apply')} className="hover:text-white transition">Apply for Monthly Subsidy</button></li>
-                <li><button onClick={() => navigateTo('documents')} className="hover:text-white transition">Upload Documents</button></li>
                 <li><button onClick={() => navigateTo('track')} className="hover:text-white transition">Track Application</button></li>
                 <li><button onClick={() => navigateTo('dashboard')} className="hover:text-white transition">User Dashboard & Refer a Friend</button></li>
                 <li><button onClick={() => navigateTo('contact')} className="hover:text-white transition">Contact Helpline</button></li>
@@ -1834,7 +1830,6 @@ function ApplyPage({
     referralCode: initialReferralCode || ''
   });
 
-  const [attachedDocs, setAttachedDocs] = useState<Array<{ name: string; type: string; size: string; mimeType?: string; contentBase64?: string }>>([]);
   const [submittedApp, setSubmittedApp] = useState<any>(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [loading, setLoading] = useState(false);
@@ -1864,26 +1859,6 @@ function ApplyPage({
   const estimatedTotalSubsidy = Math.round((activePrice * Number(formData.subsidyPercent)) / 100);
   const estimatedMonthlySubsidy = Math.round(estimatedTotalSubsidy / Number(formData.subsidyMonths));
 
-  const handleFileAttach = (docType: string, files: FileList | null) => {
-    if (!files || files.length === 0) return;
-    const file = files[0];
-    if (file.size > 5 * 1024 * 1024) {
-      setErrorMsg('Each file must be under 5MB.');
-      return;
-    }
-    setErrorMsg('');
-    const sizeKb = `${Math.max(1, Math.round(file.size / 1024))} KB`;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const contentBase64 = typeof reader.result === 'string' ? reader.result : undefined;
-      setAttachedDocs(prev => [
-        ...prev.filter(d => d.type !== docType),
-        { name: file.name, type: docType, size: sizeKb, mimeType: file.type, contentBase64 }
-      ]);
-    };
-    reader.readAsDataURL(file);
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -1897,8 +1872,7 @@ function ApplyPage({
         },
         body: JSON.stringify({
           ...formData,
-          tvPrice: activePrice,
-          documents: attachedDocs
+          tvPrice: activePrice
         })
       });
       const data = await res.json();
@@ -2053,15 +2027,8 @@ function ApplyPage({
           </button>
           <button
             type="button"
-            onClick={() => navigateTo('documents')}
-            className="bg-slate-100 text-[#7C3AED] font-bold px-6 py-3.5 rounded-xl shadow hover:bg-slate-200 transition">
-            Upload Documents
-          </button>
-          <button
-            type="button"
             onClick={() => {
               setSubmittedApp(null);
-              setAttachedDocs([]);
             }}
             className="bg-white border border-slate-300 text-slate-700 font-bold px-6 py-3.5 rounded-xl shadow-sm hover:bg-slate-50 transition">
             Submit Another Application
@@ -2321,46 +2288,6 @@ function ApplyPage({
             </div>
           </div>
 
-          {/* Attach Supporting Documents */}
-          <div className="bg-blue-50/60 border border-blue-100 rounded-2xl p-6 space-y-4">
-            <h3 className="font-bold text-[#171923] text-sm flex items-center space-x-2">
-              <FileText className="w-4 h-4 text-[#7C3AED]" />
-              <span>Attach Documents (Optional — JPG, PNG, PDF up to 5MB)</span>
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {['Purchase Invoice', 'Address Proof', 'ID / Exchange Proof'].map(docType => {
-                const attached = attachedDocs.find(d => d.type === docType);
-                return (
-                  <div key={docType} className="bg-white border border-slate-200 rounded-xl p-4 hover:border-[#7C3AED] transition space-y-2">
-                    <label className="cursor-pointer block">
-                      <span className="block text-xs font-bold text-[#171923] mb-1">{docType}</span>
-                      <span className="text-xs text-slate-500 block truncate">
-                        {attached ? `Attached: ${attached.name} (${attached.size})` : 'Click to choose file'}
-                      </span>
-                      <input
-                        type="file"
-                        accept=".pdf,.jpg,.jpeg,.png"
-                        className="hidden"
-                        onChange={e => {
-                          handleFileAttach(docType, e.target.files);
-                          e.target.value = '';
-                        }}
-                      />
-                    </label>
-                    {attached && (
-                      <button
-                        type="button"
-                        onClick={() => setAttachedDocs(prev => prev.filter(d => d.type !== docType))}
-                        className="text-[11px] font-bold text-red-600 hover:text-red-700">
-                        Remove file
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
           {/* Friend Referral Code Field */}
           <div className="bg-amber-50/80 border border-amber-200 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
@@ -2389,283 +2316,6 @@ function ApplyPage({
               ? <RefreshCw className="w-6 h-6 animate-spin" />
               : <span>Submit Application ({formData.subsidyPercent}% Subsidy • ₹{estimatedMonthlySubsidy.toLocaleString()}/mo × {formData.subsidyMonths} Mo)</span>}
           </button>
-        </form>
-      </div>
-    </div>
-  );
-}
-
-// ----------------------------------------------------------------------
-// DOCUMENTS REQUIRED & UPLOAD PAGE
-// ----------------------------------------------------------------------
-function DocumentsPage({
-  navigateTo,
-  firebaseUser
-}: {
-  navigateTo: (r: PublicRoute, opts?: ApplyNavigationOptions) => void;
-  firebaseUser: FirebaseUser | null;
-}) {
-  const [applicationId, setApplicationId] = useState('');
-  const [selectedFiles, setSelectedFiles] = useState<Array<{ name: string; type: string; size: string; mimeType?: string; contentBase64?: string }>>([]);
-  const [statusMsg, setStatusMsg] = useState('');
-  const [errorMsg, setErrorMsg] = useState('');
-  const [signInRequired, setSignInRequired] = useState(false);
-
-  const handleFileSelect = (files: FileList | null) => {
-    if (!files) return;
-    const filesToRead: File[] = [];
-    const oversized: string[] = [];
-    for (let i = 0; i < files.length; i++) {
-      if (files[i].size <= 5 * 1024 * 1024) {
-        filesToRead.push(files[i]);
-      } else {
-        oversized.push(files[i].name);
-      }
-    }
-    if (oversized.length > 0) {
-      setErrorMsg(`Skipped file(s) over 5MB limit: ${oversized.join(', ')}`);
-    } else {
-      setErrorMsg('');
-    }
-    Promise.all(
-      filesToRead.map(
-        f =>
-          new Promise<{ name: string; type: string; size: string; mimeType?: string; contentBase64?: string }>(resolve => {
-            const reader = new FileReader();
-            reader.onload = () => {
-              resolve({
-                name: f.name,
-                type: 'Uploaded Document',
-                size: `${Math.max(1, Math.round(f.size / 1024))} KB`,
-                mimeType: f.type,
-                contentBase64: typeof reader.result === 'string' ? reader.result : undefined
-              });
-            };
-            reader.onerror = () => {
-              resolve({
-                name: f.name,
-                type: 'Uploaded Document',
-                size: `${Math.max(1, Math.round(f.size / 1024))} KB`
-              });
-            };
-            reader.readAsDataURL(f);
-          })
-      )
-    ).then(valid => setSelectedFiles(valid));
-  };
-
-  const handleUploadSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setStatusMsg('');
-    setErrorMsg('');
-    setSignInRequired(false);
-    if (!applicationId.trim() || selectedFiles.length === 0) {
-      setErrorMsg('Please enter your Application ID and select at least one file.');
-      return;
-    }
-    try {
-      const res = await fetch(`/api/applications/${encodeURIComponent(applicationId.trim())}/documents`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(firebaseUser ? { Authorization: `Bearer ${await firebaseUser.getIdToken()}` } : {})
-        },
-        body: JSON.stringify({ documents: selectedFiles })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setSignInRequired(res.status === 401);
-        setErrorMsg(data.error || 'Could not attach documents.');
-        return;
-      }
-      setStatusMsg(`Documents uploaded and attached to ${data.id} successfully!`);
-      setSelectedFiles([]);
-    } catch {
-      setErrorMsg('Upload failed. Please verify your Application ID.');
-    }
-  };
-
-  const requiredDocumentsList = [
-    {
-      title: 'Purchase Invoice / Booking Slip',
-      desc: 'Original purchase invoice from Sainex LED TV Manufacturing Point or authorized dealer showing model name, serial number, and purchase date.',
-      icon: FileText,
-      badge: 'Mandatory',
-      formats: 'PDF, JPG, PNG (Max 5MB)'
-    },
-    {
-      title: 'Residential Address Proof',
-      desc: 'Aadhaar Card, Voter ID, Electricity Bill, or Ration Card showing residential address in Maharashtra.',
-      icon: MapPin,
-      badge: 'Mandatory',
-      formats: 'PDF, JPG, PNG (Max 5MB)'
-    },
-    {
-      title: 'Identity Proof (Applicant ID)',
-      desc: 'Government-issued photo ID such as Aadhaar Card, PAN Card, Driving License, or Passport.',
-      icon: ShieldCheck,
-      badge: 'Mandatory',
-      formats: 'PDF, JPG, PNG (Max 5MB)'
-    },
-    {
-      title: 'Old TV Exchange Proof (Optional)',
-      desc: 'Photograph or bill of your old CRT, LCD, or LED TV if applying for the exchange bonus up to ₹15,000.',
-      icon: Repeat,
-      badge: 'Optional (Exchange Deal)',
-      formats: 'JPG, PNG (Max 5MB)'
-    },
-    {
-      title: 'Bank Details / Passbook Copy',
-      desc: 'Canceled cheque or bank passbook front page for direct monthly subsidy credit installments over 8 to 12 months.',
-      icon: CheckCircle2,
-      badge: 'Required for Payout',
-      formats: 'PDF, JPG, PNG (Max 5MB)'
-    }
-  ];
-
-  return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-12">
-      {/* Header */}
-      <div className="bg-white p-8 rounded-3xl shadow-md border border-blue-50 space-y-2">
-        <span className="text-xs font-bold uppercase tracking-wider text-[#7C3AED]">Checklist & Document Verification</span>
-        <h1 className="text-3xl font-black text-[#171923]">Documents Required Before Application</h1>
-        <p className="text-slate-600 text-sm leading-relaxed">
-          Review this clear, icon-based checklist of required documents before starting your 50%–80% monthly subsidy application. Securely upload files below using your Application ID.
-        </p>
-      </div>
-
-      {/* Dedicated Icon-Based Checklist Section */}
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <h2 className="text-2xl font-black text-[#171923]">Official Document Checklist</h2>
-          <button
-            onClick={() => navigateTo('apply')}
-            className="bg-[#7C3AED] hover:bg-blue-700 text-white text-xs font-bold px-5 py-2.5 rounded-xl shadow transition flex items-center space-x-1.5">
-            <span>Start Subsidy Application</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {requiredDocumentsList.map((doc, idx) => {
-            const IconComponent = doc.icon;
-            return (
-              <div key={idx} className="bg-white p-7 rounded-3xl shadow-lg border border-blue-50 hover:border-blue-200 transition space-y-4 flex flex-col justify-between">
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="w-12 h-12 rounded-2xl bg-blue-50 text-[#7C3AED] flex items-center justify-center shadow-inner">
-                      <IconComponent className="w-6 h-6" />
-                    </div>
-                    <span className={`text-xs font-black px-3 py-1 rounded-xl ${doc.badge.includes('Mandatory') ? 'bg-amber-100 text-amber-900' : 'bg-blue-100 text-blue-900'}`}>
-                      {doc.badge}
-                    </span>
-                  </div>
-                  <h3 className="text-lg font-black text-[#171923]">{doc.title}</h3>
-                  <p className="text-slate-600 text-sm leading-relaxed">{doc.desc}</p>
-                </div>
-
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-slate-500">
-                  <span>Accepted Formats:</span>
-                  <span className="text-[#7C3AED] font-bold">{doc.formats}</span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Document Upload Form */}
-      <div className="bg-white p-8 lg:p-12 rounded-3xl shadow-xl border border-blue-100 space-y-8">
-        <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-[#7C3AED]">Secure Upload Portal</span>
-          <h2 className="text-2xl font-black text-[#171923] mt-1">Upload Documents With Application ID</h2>
-          <p className="text-slate-600 text-sm mt-1">Already applied? Enter your Application ID and attach your documents below.</p>
-        </div>
-
-        <form onSubmit={handleUploadSubmit} className="space-y-6">
-          <div>
-            <label className="block text-sm font-bold text-[#171923] mb-2">Your Application ID *</label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. SNX-2026-XXXX"
-              value={applicationId}
-              onChange={e => setApplicationId(e.target.value)}
-              className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7C3AED] font-bold text-sm"
-            />
-          </div>
-
-          <label className="border-2 border-dashed border-blue-300 bg-blue-50/50 rounded-3xl p-12 text-center space-y-4 block cursor-pointer hover:bg-blue-50 transition">
-            <div className="w-16 h-16 rounded-2xl bg-blue-100 text-[#7C3AED] flex items-center justify-center mx-auto">
-              <Upload className="w-8 h-8" />
-            </div>
-            <div>
-              <h3 className="text-xl font-bold text-[#171923]">Click to choose files</h3>
-              <p className="text-slate-500 text-sm mt-1">Supported: JPG, PNG, PDF (Max 5MB each)</p>
-            </div>
-            <input
-              type="file"
-              multiple
-              accept=".pdf,.jpg,.jpeg,.png"
-              className="hidden"
-              onChange={e => {
-                handleFileSelect(e.target.files);
-                e.target.value = '';
-              }}
-            />
-          </label>
-
-          {selectedFiles.length > 0 && (
-            <div className="bg-blue-50 border border-blue-200 p-4 rounded-2xl space-y-2 text-sm">
-              <span className="font-bold text-[#171923] block">Selected Files:</span>
-              {selectedFiles.map((f, idx) => (
-                <div key={idx} className="flex items-center justify-between text-xs font-semibold text-slate-700 gap-2">
-                  <span className="truncate">{f.name} ({f.size})</span>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedFiles(prev => prev.filter((_, i) => i !== idx))}
-                    className="text-red-600 hover:text-red-700 font-bold shrink-0">
-                    Remove
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {statusMsg && (
-            <div className="bg-emerald-50 border border-emerald-200 p-5 rounded-2xl flex items-center space-x-3 text-emerald-800 font-bold text-sm">
-              <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
-              <span>{statusMsg}</span>
-            </div>
-          )}
-
-          {errorMsg && (
-            <div className="bg-red-50 border border-red-200 p-4 rounded-2xl text-red-700 font-semibold text-sm">
-              {errorMsg}
-              {signInRequired && (
-                <button
-                  type="button"
-                  onClick={() => navigateTo('dashboard')}
-                  className="ml-2 underline font-black">
-                  Sign in
-                </button>
-              )}
-            </div>
-          )}
-
-          <div className="flex flex-col sm:flex-row gap-4">
-            <button
-              type="submit"
-              className="flex-grow bg-[#7C3AED] hover:bg-blue-700 text-white font-black py-4 rounded-xl shadow-lg transition">
-              Upload & Attach Documents
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTo('track')}
-              className="bg-slate-100 hover:bg-slate-200 text-[#7C3AED] font-bold px-8 py-4 rounded-xl transition">
-              Track Application
-            </button>
-          </div>
         </form>
       </div>
     </div>
@@ -2897,9 +2547,9 @@ function TrackPage({
               const isRejected = appResult.status === 'Rejected';
               const isVerified = appResult.status === 'Verified';
               const waText = isRejected
-                ? `⚠️ Update on your Sainex LED TV Subsidy (${appResult.id}) for ${appResult.tvModel}: Your application status is currently REJECTED (${appResult.adminRemarks || 'Please re-check attached documents'}). Visit the portal to upload updated documents. - Sainex LED TV Manufacturing Point`
+                ? `⚠️ Update on your Sainex LED TV Subsidy (${appResult.id}) for ${appResult.tvModel}: Your application status is currently REJECTED (${appResult.adminRemarks || 'Please contact support for next steps'}). - Sainex LED TV Manufacturing Point`
                 : isVerified
-                ? `✅ Great News ${appResult.fullName}! Your Sainex LED TV Subsidy (${appResult.id}) for ${appResult.tvModel} has passed Document Verification (VERIFIED)! Final payout scheduling for ${appResult.subsidyPercent}% Subsidy (₹${(appResult.monthlySubsidyAmount || 0).toLocaleString()}/mo) is next. - Sainex LED TV Manufacturing Point`
+                ? `✅ Update ${appResult.fullName}: your application (${appResult.id}) has passed review. Final payout scheduling for ${appResult.subsidyPercent}% subsidy (₹${(appResult.monthlySubsidyAmount || 0).toLocaleString()}/mo) is next. - Sainex LED TV Manufacturing Point`
                 : `🎉 Congratulations ${appResult.fullName}! Your Sainex LED TV Subsidy (${appResult.id}) for ${appResult.tvModel} has been APPROVED! Your ${appResult.subsidyPercent}% Monthly Subsidy (₹${(appResult.monthlySubsidyAmount || 0).toLocaleString()}/mo for ${appResult.subsidyMonths} months) is active. - Sainex LED TV Manufacturing Point, Pune`;
 
               return (
@@ -2977,7 +2627,7 @@ function TrackPage({
                 const isReleased = isApproved; // Active monthly schedule
 
                 const milestones = [
-                  { title: 'Document Verification', desc: 'Invoice & ID Check', done: isVerified, current: status !== 'approved' && status !== 'rejected' },
+                  { title: 'Application Review', desc: 'Application details checked', done: isVerified, current: status !== 'approved' && status !== 'rejected' },
                   { title: 'Approved', desc: 'Subsidy Tier Cleared', done: isApproved, current: isVerified && !isApproved },
                   { title: 'Subsidy Scheduled', desc: `${appResult.subsidyMonths || 12} Mo Plan Set`, done: isScheduled, current: isApproved },
                   { title: 'Payment Released', desc: `₹${(appResult.monthlySubsidyAmount || 0).toLocaleString()}/mo Active`, done: isReleased, current: isReleased }
@@ -3036,14 +2686,6 @@ function TrackPage({
                 <h4 className="font-bold text-[#171923] text-sm mb-1">Admin Remarks</h4>
                 <p className="text-slate-600 text-sm">{appResult.adminRemarks}</p>
               </div>
-              {navigateTo && (
-                <button
-                  type="button"
-                  onClick={() => navigateTo('documents')}
-                  className="bg-white border border-blue-200 hover:bg-blue-50 text-[#7C3AED] font-bold px-4 py-2.5 rounded-xl text-xs transition shrink-0">
-                  Upload / Add Documents ({appResult.documentsCount || 0})
-                </button>
-              )}
             </div>
 
             {onOpenDashboard && (
@@ -4092,7 +3734,7 @@ function ContactPage({
               <span>Need Immediate Assistance?</span>
             </h4>
             <p className="text-xs text-blue-100 leading-relaxed">
-              Launch our 24×7 AI Assistant live chat widget for instant answers on LED TVs, 50%–80% monthly subsidies, document uploads, and application tracking.
+              Launch our 24×7 AI Assistant live chat widget for answers on LED TVs, monthly subsidies, and application tracking.
             </p>
             <button
               type="button"
@@ -4266,7 +3908,7 @@ function PrivacyPage({ siteConfig }: { siteConfig: any }) {
     <div className="max-w-4xl mx-auto px-4 py-12 space-y-6 bg-white my-12 rounded-3xl shadow-lg border">
       <h1 className="text-3xl font-black text-[#171923]">Privacy Policy</h1>
       <p className="text-slate-600 text-sm leading-relaxed">
-        {siteConfig.brandName} {siteConfig.brandSub} uses the information you submit to review applications, respond to support requests, administer rewards, and manage related records. Uploaded customer documents are kept in private object storage and are accessible only to authorized administrators.
+        {siteConfig.brandName} {siteConfig.brandSub} uses the information you submit to review applications, respond to support requests, administer rewards, and manage related records. Applications can be submitted without file uploads.
       </p>
     </div>
   );

@@ -1852,7 +1852,7 @@ function AuthenticatedAdminDashboard({
                   </div>
                   <h2 className="text-2xl sm:text-3xl font-black text-white">Owner Email Notification Service</h2>
                   <p className="text-slate-300 text-xs sm:text-sm max-w-2xl leading-relaxed">
-                    Whenever a customer submits a 50%–80% monthly subsidy application, an automated email alert with complete applicant credentials, selected LED TV model, monthly subsidy calculations, and attached documents is delivered instantly to your owner inbox.
+                    Whenever a customer submits a 50%–80% monthly subsidy application, an automated email alert with applicant details, selected LED TV model, and monthly subsidy calculations is delivered to your owner inbox.
                   </p>
                 </div>
 
@@ -2031,8 +2031,8 @@ function AuthenticatedAdminDashboard({
                           className="w-4 h-4 mt-0.5 accent-cyan-500"
                         />
                         <div className="text-xs">
-                          <span className="font-bold text-cyan-300 block">Contact Us, Feedback & Document Upload Forms</span>
-                          <span className="text-slate-400">Email the owner whenever any visitor submits a contact enquiry, rating feedback, or documents.</span>
+                          <span className="font-bold text-cyan-300 block">Contact Us & Feedback Forms</span>
+                          <span className="text-slate-400">Email the owner whenever a visitor submits a contact enquiry or rating feedback.</span>
                         </div>
                       </label>
 
