@@ -80,9 +80,9 @@ Use the development command defined in `package.json`.
 
 ## Production persistence and secrets
 
-Before deploying, apply `supabase/migrations/20261225080000_business_persistence.sql` to the configured Supabase project. The migration creates a service-role-only application table and a private storage bucket reserved for previously stored application records; customer document uploads are disabled on the website. Set `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `SUPABASE_STORAGE_BUCKET` in the hosting provider; never commit the service-role key.
+Before deploying, apply `supabase/migrations/20261225080000_business_persistence.sql` to the configured Supabase project. The migration creates a service-role-only application table and a private storage bucket reserved for previously stored application records; customer document uploads are disabled on the website. Set `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `SUPABASE_STORAGE_BUCKET` in the hosting provider; never commit the service-role key. Production admin access is restricted to the GitHub account `jaatlakshya496-jpg`; passcode login is disabled.
 
-Set `SESSION_SECRET` to a cryptographically random value of at least 32 characters, independent of `ADMIN_PASSCODE`. Production startup intentionally fails if the session secret or Supabase persistence configuration is missing. The active in-memory application list cannot be recovered after a process restart; export any live records before changing a running deployment.
+Set `SESSION_SECRET` to a cryptographically random value of at least 32 characters. Production startup intentionally fails if the session secret, GitHub OAuth credentials, or Supabase persistence configuration is missing. Before switching a running deployment to durable storage, export and import its in-memory application records; Git pushes do not preserve runtime data.
 
 ## 🔒 Security
 

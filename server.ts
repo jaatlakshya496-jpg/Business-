@@ -7,6 +7,7 @@ import { fileURLToPath } from 'url';
 import nodemailer from 'nodemailer';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { isVerifiedApplicationOwner, type VerifiedCustomer } from './src/customer-security.ts';
+import { isOwnerGitHubLogin } from './src/admin-security.ts';
 import { shouldCreditReferralReward } from './src/referral-security.ts';
 import {
   deleteApplicationRecord,
@@ -22,21 +23,20 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 app.use(express.json({ limit: '1mb' }));
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
 // Production sessions must use an independently provisioned secret, never the admin passcode.
 const configuredSessionSecret = String(process.env.SESSION_SECRET || '').trim();
-if (process.env.NODE_ENV === 'production' && configuredSessionSecret.length < 32) {
+if (IS_PRODUCTION && configuredSessionSecret.length < 32) {
   throw new Error('SESSION_SECRET must be set to at least 32 characters in production.');
 }
 const SESSION_SECRET =
   configuredSessionSecret || crypto.randomBytes(32).toString('hex');
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
-// Server-side admin passcode and optional updated hash credentials
-// The admin passcode comes ONLY from the server environment (ADMIN_PASSCODE).
-// Never commit a real passcode: this repository is public.
+// Local development only; production admin access exclusively uses owner GitHub OAuth.
 const DEFAULT_ADMIN_PASSCODE = process.env.ADMIN_PASSCODE || crypto.randomBytes(24).toString('hex');
-if (!process.env.ADMIN_PASSCODE) {
+if (!IS_PRODUCTION && !process.env.ADMIN_PASSCODE) {
   console.warn('[security] ADMIN_PASSCODE is not set: admin login stays locked until it is set in the server environment.');
 }
 
@@ -76,9 +76,10 @@ function timingSafeMatch(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-function createSessionToken(email: string): string {
+function createSessionToken(email: string, githubLogin?: string): string {
   const payload = JSON.stringify({
     email,
+    ...(githubLogin ? { githubLogin } : {}),
     role: 'admin',
     exp: Date.now() + TOKEN_TTL_MS,
   });
@@ -95,7 +96,13 @@ function verifySessionToken(token: string): { email: string; role: string } | nu
     const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
     if (!timingSafeMatch(sig, expectedSig)) return null;
     const decoded = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
-    if (!decoded || decoded.role !== 'admin' || typeof decoded.exp !== 'number' || decoded.exp < Date.now()) {
+    if (
+      !decoded ||
+      decoded.role !== 'admin' ||
+      typeof decoded.exp !== 'number' ||
+      decoded.exp < Date.now() ||
+      (IS_PRODUCTION && !isOwnerGitHubLogin(decoded.githubLogin))
+    ) {
       return null;
     }
     return { email: decoded.email, role: 'admin' };
@@ -1886,23 +1893,16 @@ Important Rules:
 // ---------------------------------------------------------------------------
 // Owner-only admin access through GitHub sign-in (OAuth web flow).
 // Env: GITHUB_CLIENT_ID + GITHUB_CLIENT_SECRET (from a GitHub OAuth App),
-//      ADMIN_GITHUB_USERS  comma-separated GitHub usernames (default: jaatlakshya496-jpg),
 //      ADMIN_BASE_URL      public URL of THIS server (default: https://sainex-led-tv.onrender.com),
-//      ADMIN_ALLOW_PASSCODE=true keeps the passcode login as a break-glass option.
 // When GitHub sign-in is configured, the /admin page does not exist (404) for anyone
-// without a valid owner session, and the passcode login is switched off.
+// without a valid owner session. Production admin access is limited to the repository owner.
 // ---------------------------------------------------------------------------
 const GITHUB_CLIENT_ID = (process.env.GITHUB_CLIENT_ID || '').trim();
 const GITHUB_CLIENT_SECRET = (process.env.GITHUB_CLIENT_SECRET || '').trim();
 const GITHUB_OAUTH_URL = (process.env.GITHUB_OAUTH_URL || 'https://github.com').replace(/\/+$/, '');
 const GITHUB_API_URL = (process.env.GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, '');
 const ADMIN_BASE_URL = (process.env.ADMIN_BASE_URL || 'https://sainex-led-tv.onrender.com').replace(/\/+$/, '');
-const ADMIN_GITHUB_USERS = (process.env.ADMIN_GITHUB_USERS || 'jaatlakshya496-jpg')
-  .split(',')
-  .map((u) => u.trim().toLowerCase())
-  .filter(Boolean);
 const GITHUB_LOGIN_ENABLED = Boolean(GITHUB_CLIENT_ID && GITHUB_CLIENT_SECRET);
-const ADMIN_ALLOW_PASSCODE = String(process.env.ADMIN_ALLOW_PASSCODE || '').toLowerCase() === 'true';
 const ADMIN_SESSION_COOKIE = 'admin_session';
 const ADMIN_OAUTH_STATE_COOKIE = 'admin_oauth_state';
 
@@ -1981,13 +1981,13 @@ app.get('/api/admin/github/callback', async (req, res) => {
     const login = String(user?.login || '').toLowerCase();
     if (!userRes.ok || !login) throw new Error('Could not read the GitHub profile');
 
-    if (!ADMIN_GITHUB_USERS.includes(login)) {
+    if (!isOwnerGitHubLogin(login)) {
       console.warn(`[admin] GitHub sign-in rejected for @${login}`);
       res.setHeader('Set-Cookie', clearState);
       return res.status(403).type('text/plain').send('Access denied.');
     }
 
-    const session = createSessionToken(`github:${login}`);
+    const session = createSessionToken(`github:${login}`, login);
     res.setHeader('Set-Cookie', [
       clearState,
       `${ADMIN_SESSION_COOKIE}=${session}; ${adminCookieAttrs(Math.floor(TOKEN_TTL_MS / 1000))}`
@@ -2017,10 +2017,10 @@ app.post('/api/admin/logout', (_req, res) => {
 app.get('/api/admin/auth-status', (_req, res) => {
   res.json({
     configured: true,
-    envPasscodeActive: true,
+    envPasscodeActive: !IS_PRODUCTION && Boolean(process.env.ADMIN_PASSCODE),
     adminEmail: adminCredentials.email || 'admin@sainex.in',
     githubLogin: GITHUB_LOGIN_ENABLED,
-    passcodeLogin: !GITHUB_LOGIN_ENABLED || ADMIN_ALLOW_PASSCODE
+    passcodeLogin: !IS_PRODUCTION && !GITHUB_LOGIN_ENABLED
   });
 });
 
@@ -2029,7 +2029,7 @@ app.post('/api/admin/claim', (_req, res) => {
 });
 
 app.post('/api/admin/login', async (req, res) => {
-  if (GITHUB_LOGIN_ENABLED && !ADMIN_ALLOW_PASSCODE) {
+  if (IS_PRODUCTION || GITHUB_LOGIN_ENABLED) {
     return res.status(404).json({ error: 'Not found' });
   }
   const recentFailures = recentAdminLoginFailures();
@@ -2505,10 +2505,13 @@ app.use('/api', (err: any, _req: express.Request, res: express.Response, next: e
 });
 
 async function startServer() {
-  const isProd = process.env.NODE_ENV === 'production';
+  const isProd = IS_PRODUCTION;
   const PORT = isProd ? (Number(process.env.PORT) || 3000) : 3000;
-  if (isProd && (!GITHUB_LOGIN_ENABLED || ADMIN_GITHUB_USERS.length === 0)) {
-    throw new Error('Production admin access requires GitHub OAuth credentials and an explicit ADMIN_GITHUB_USERS allowlist.');
+  if (isProd && !GITHUB_LOGIN_ENABLED) {
+    throw new Error('Production admin access requires GitHub OAuth credentials.');
+  }
+  if (isProd && new URL(ADMIN_BASE_URL).protocol !== 'https:') {
+    throw new Error('Production admin OAuth requires an HTTPS ADMIN_BASE_URL.');
   }
   if (!isSupabaseConfigured()) {
     if (isProd) {

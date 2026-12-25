@@ -19,11 +19,7 @@ services:
         sync: false
       - key: GITHUB_CLIENT_SECRET
         sync: false
-      - key: ADMIN_GITHUB_USERS
-        value: jaatlakshya496-jpg
       - key: ADMIN_BASE_URL
-        sync: false
-      - key: ADMIN_PASSCODE
         sync: false
       - key: GEMINI_API_KEY
         sync: false
