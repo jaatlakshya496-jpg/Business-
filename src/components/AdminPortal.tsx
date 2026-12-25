@@ -111,13 +111,13 @@ export default function AdminPortal({ onExitToPublic, onSiteConfigUpdated, onCat
 
   if (!token && authStatus?.githubLogin) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-[#071B3A] via-slate-950 to-[#071B3A] flex items-center justify-center px-4 py-12">
+      <div className="min-h-screen bg-gradient-to-br from-[#171923] via-slate-950 to-[#171923] flex items-center justify-center px-4 py-12">
         <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-8 shadow-2xl space-y-6 text-white text-center">
           <h1 className="text-2xl font-black tracking-tight">Private Sainex Admin Portal</h1>
           <p className="text-xs text-slate-400">Owner-only access. Sign in with the owner's GitHub account to continue.</p>
           <a
             href="/api/admin/github/login"
-            className="w-full inline-flex items-center justify-center bg-[#0757D5] hover:bg-blue-600 text-white py-3.5 rounded-xl font-bold text-sm transition"
+            className="w-full inline-flex items-center justify-center bg-[#7C3AED] hover:bg-blue-600 text-white py-3.5 rounded-xl font-bold text-sm transition"
           >
             Sign in with GitHub
           </a>
@@ -129,7 +129,7 @@ export default function AdminPortal({ onExitToPublic, onSiteConfigUpdated, onCat
   if (!token) {
     const needsClaim = authStatus && !authStatus.configured && !authStatus.envPasscodeActive;
     return (
-      <div className="min-h-screen bg-gradient-to-br from-[#071B3A] via-slate-950 to-[#071B3A] flex items-center justify-center px-4 py-12">
+      <div className="min-h-screen bg-gradient-to-br from-[#171923] via-slate-950 to-[#171923] flex items-center justify-center px-4 py-12">
         <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-8 shadow-2xl space-y-6 text-white">
           <div className="text-center space-y-2">
             <img
@@ -165,7 +165,7 @@ export default function AdminPortal({ onExitToPublic, onSiteConfigUpdated, onCat
                   placeholder="Enter your owner email"
                   value={emailInput}
                   onChange={e => setEmailInput(e.target.value)}
-                  className="w-full p-3.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-[#00A6E8]"
+                  className="w-full p-3.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-[#6EE7B7]"
                 />
               </div>
               <div>
@@ -177,7 +177,7 @@ export default function AdminPortal({ onExitToPublic, onSiteConfigUpdated, onCat
                   placeholder="Minimum 6 characters"
                   value={passwordInput}
                   onChange={e => setPasswordInput(e.target.value)}
-                  className="w-full p-3.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-[#00A6E8]"
+                  className="w-full p-3.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-[#6EE7B7]"
                 />
               </div>
               <div>
@@ -189,12 +189,12 @@ export default function AdminPortal({ onExitToPublic, onSiteConfigUpdated, onCat
                   placeholder="Re-enter password"
                   value={confirmPasswordInput}
                   onChange={e => setConfirmPasswordInput(e.target.value)}
-                  className="w-full p-3.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-[#00A6E8]"
+                  className="w-full p-3.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-[#6EE7B7]"
                 />
               </div>
               <button
                 type="submit"
-                className="w-full bg-gradient-to-r from-[#0757D5] to-[#00A6E8] hover:opacity-95 text-white font-black py-3.5 rounded-xl shadow-lg transition">
+                className="w-full bg-gradient-to-r from-[#7C3AED] to-[#6EE7B7] hover:opacity-95 text-white font-black py-3.5 rounded-xl shadow-lg transition">
                 Claim & Open Admin Portal
               </button>
             </form>
@@ -209,7 +209,7 @@ export default function AdminPortal({ onExitToPublic, onSiteConfigUpdated, onCat
                     placeholder="Enter admin email"
                     value={emailInput}
                     onChange={e => setEmailInput(e.target.value)}
-                    className="w-full p-3.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-[#00A6E8]"
+                    className="w-full p-3.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-[#6EE7B7]"
                   />
                 </div>
               )}
@@ -223,12 +223,12 @@ export default function AdminPortal({ onExitToPublic, onSiteConfigUpdated, onCat
                   placeholder="Enter password"
                   value={passwordInput}
                   onChange={e => setPasswordInput(e.target.value)}
-                  className="w-full p-3.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-[#00A6E8]"
+                  className="w-full p-3.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-[#6EE7B7]"
                 />
               </div>
               <button
                 type="submit"
-                className="w-full bg-gradient-to-r from-[#0757D5] to-[#00A6E8] hover:opacity-95 text-white font-black py-3.5 rounded-xl shadow-lg transition">
+                className="w-full bg-gradient-to-r from-[#7C3AED] to-[#6EE7B7] hover:opacity-95 text-white font-black py-3.5 rounded-xl shadow-lg transition">
                 Sign In to Admin Portal
               </button>
             </form>
@@ -896,7 +896,7 @@ function AuthenticatedAdminDashboard({
   return (
     <div className="min-h-screen bg-slate-950 text-white flex flex-col lg:flex-row">
       {/* Sidebar */}
-      <aside className="w-full lg:w-72 bg-[#071B3A] p-4 lg:p-6 space-y-4 lg:space-y-6 border-b lg:border-b-0 lg:border-r border-slate-800 shrink-0 flex flex-col justify-between">
+      <aside className="w-full lg:w-72 bg-[#171923] p-4 lg:p-6 space-y-4 lg:space-y-6 border-b lg:border-b-0 lg:border-r border-slate-800 shrink-0 flex flex-col justify-between">
         <div className="space-y-6">
           <div className="flex items-center space-x-3">
             <img
@@ -933,7 +933,7 @@ function AuthenticatedAdminDashboard({
                 <button
                   key={item.id}
                   onClick={() => setActiveTab(item.id as any)}
-                  className={`shrink-0 lg:shrink lg:w-full whitespace-nowrap flex items-center space-x-3 px-4 py-2.5 lg:py-3 rounded-xl transition text-left ${activeTab === item.id ? 'bg-[#0757D5] text-white shadow-md' : 'hover:bg-slate-800/70 text-slate-300'}`}>
+                  className={`shrink-0 lg:shrink lg:w-full whitespace-nowrap flex items-center space-x-3 px-4 py-2.5 lg:py-3 rounded-xl transition text-left ${activeTab === item.id ? 'bg-[#7C3AED] text-white shadow-md' : 'hover:bg-slate-800/70 text-slate-300'}`}>
                   <Icon className="w-4 h-4 shrink-0" />
                   <span className="truncate">{item.name}</span>
                 </button>
@@ -978,7 +978,7 @@ function AuthenticatedAdminDashboard({
           <div className="bg-gradient-to-r from-amber-500/20 via-blue-600/20 to-cyan-500/20 border-2 border-amber-400/60 rounded-3xl p-6 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between">
               <div className="flex items-center space-x-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-400 text-[#071B3A] flex items-center justify-center animate-bounce">
+                <div className="w-10 h-10 rounded-xl bg-emerald-300 text-[#171923] flex items-center justify-center animate-bounce">
                   <Bell className="w-5 h-5" />
                 </div>
                 <div>
@@ -1012,7 +1012,7 @@ function AuthenticatedAdminDashboard({
                 <div className="flex md:justify-end space-x-2">
                   <button
                     onClick={() => openApplicationDetails(alertApp)}
-                    className="bg-[#0757D5] hover:bg-blue-600 text-white px-4 py-2 rounded-xl font-bold">
+                    className="bg-[#7C3AED] hover:bg-blue-600 text-white px-4 py-2 rounded-xl font-bold">
                     Open Full Details
                   </button>
                 </div>
@@ -1079,9 +1079,9 @@ function AuthenticatedAdminDashboard({
                 </div>
 
                 {/* Automatic Email Notification Service Quick Status Card */}
-                <div className="bg-gradient-to-r from-blue-950 via-slate-900 to-[#071B3A] border border-blue-800/60 p-5 rounded-3xl flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-lg">
+                <div className="bg-gradient-to-r from-blue-950 via-slate-900 to-[#171923] border border-blue-800/60 p-5 rounded-3xl flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-lg">
                   <div className="flex items-center space-x-4">
-                    <div className="w-12 h-12 rounded-2xl bg-blue-600/20 text-[#00A6E8] flex items-center justify-center border border-blue-500/30 shrink-0">
+                    <div className="w-12 h-12 rounded-2xl bg-blue-600/20 text-[#6EE7B7] flex items-center justify-center border border-blue-500/30 shrink-0">
                       <Mail className="w-6 h-6" />
                     </div>
                     <div>
@@ -1106,7 +1106,7 @@ function AuthenticatedAdminDashboard({
                     </button>
                     <button
                       onClick={() => setActiveTab('email_alerts')}
-                      className="bg-[#0757D5] hover:bg-blue-600 text-xs text-white font-bold px-4 py-2.5 rounded-xl transition">
+                      className="bg-[#7C3AED] hover:bg-blue-600 text-xs text-white font-bold px-4 py-2.5 rounded-xl transition">
                       Configure Service
                     </button>
                   </div>
@@ -1195,7 +1195,7 @@ function AuthenticatedAdminDashboard({
                         <td className="py-4 px-4 space-x-2 whitespace-nowrap">
                           <button
                             onClick={() => openApplicationDetails(appItem)}
-                            className="bg-[#0757D5] hover:bg-blue-600 text-white px-3 py-1.5 rounded-lg font-bold inline-flex items-center space-x-1">
+                            className="bg-[#7C3AED] hover:bg-blue-600 text-white px-3 py-1.5 rounded-lg font-bold inline-flex items-center space-x-1">
                             <Eye className="w-3.5 h-3.5" />
                             <span>Details</span>
                           </button>
@@ -1229,7 +1229,7 @@ function AuthenticatedAdminDashboard({
         {activeTab === 'subsidy' && (
           <div className="space-y-8">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              <div className="bg-gradient-to-br from-[#0757D5]/30 to-slate-900 border border-blue-500/40 p-6 rounded-3xl space-y-2">
+              <div className="bg-gradient-to-br from-[#7C3AED]/30 to-slate-900 border border-blue-500/40 p-6 rounded-3xl space-y-2">
                 <span className="text-xs font-bold uppercase text-cyan-300">Subsidy Range Supported</span>
                 <div className="text-3xl font-black text-white">50% to 80% Up To</div>
                 <p className="text-xs text-slate-300">Configurable per LED TV model and applicant dossier.</p>
@@ -1289,7 +1289,7 @@ function AuthenticatedAdminDashboard({
                         <td className="py-4 px-4">
                           <button
                             onClick={() => openApplicationDetails(appItem)}
-                            className="bg-[#0757D5] hover:bg-blue-600 px-3 py-1.5 rounded-lg text-white font-bold">
+                            className="bg-[#7C3AED] hover:bg-blue-600 px-3 py-1.5 rounded-lg text-white font-bold">
                             Edit Subsidy
                           </button>
                         </td>
@@ -1313,7 +1313,7 @@ function AuthenticatedAdminDashboard({
                 </div>
                 <button
                   type="submit"
-                  className="bg-[#0757D5] hover:bg-blue-600 text-white font-black px-6 py-3 rounded-xl shadow-lg transition">
+                  className="bg-[#7C3AED] hover:bg-blue-600 text-white font-black px-6 py-3 rounded-xl shadow-lg transition">
                   Save & Publish Live
                 </button>
               </div>
@@ -1508,7 +1508,7 @@ function AuthenticatedAdminDashboard({
 
               <button
                 type="submit"
-                className="w-full bg-gradient-to-r from-[#0757D5] to-[#00A6E8] hover:opacity-95 text-white font-black py-4 rounded-2xl shadow-xl transition">
+                className="w-full bg-gradient-to-r from-[#7C3AED] to-[#6EE7B7] hover:opacity-95 text-white font-black py-4 rounded-2xl shadow-xl transition">
                 Save & Publish All Website Structure Changes
               </button>
             </div>
@@ -1608,7 +1608,7 @@ function AuthenticatedAdminDashboard({
                 />
                 <button
                   type="submit"
-                  className="bg-[#0757D5] hover:bg-blue-600 px-6 py-3 rounded-xl font-bold text-sm">
+                  className="bg-[#7C3AED] hover:bg-blue-600 px-6 py-3 rounded-xl font-bold text-sm">
                   Add Offer
                 </button>
               </div>
@@ -1729,7 +1729,7 @@ function AuthenticatedAdminDashboard({
                 />
                 <button
                   type="submit"
-                  className="bg-[#0757D5] hover:bg-blue-600 px-6 py-3 rounded-xl font-bold text-sm">
+                  className="bg-[#7C3AED] hover:bg-blue-600 px-6 py-3 rounded-xl font-bold text-sm">
                   Add Product
                 </button>
               </div>
@@ -1742,7 +1742,7 @@ function AuthenticatedAdminDashboard({
                   <button
                     key={sz}
                     onClick={() => setProductSizeFilter(sz)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${productSizeFilter === sz ? 'bg-[#0757D5] text-white' : 'bg-slate-900 text-slate-300 border border-slate-800'}`}>
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${productSizeFilter === sz ? 'bg-[#7C3AED] text-white' : 'bg-slate-900 text-slate-300 border border-slate-800'}`}>
                     {sz}
                   </button>
                 ))}
@@ -1838,7 +1838,7 @@ function AuthenticatedAdminDashboard({
         {activeTab === 'email_alerts' && (
           <div className="space-y-8">
             {/* Top Overview & Status Hero */}
-            <div className="bg-gradient-to-br from-blue-950 via-slate-900 to-[#071B3A] border border-blue-800/60 p-6 lg:p-8 rounded-3xl space-y-6 shadow-xl">
+            <div className="bg-gradient-to-br from-blue-950 via-slate-900 to-[#171923] border border-blue-800/60 p-6 lg:p-8 rounded-3xl space-y-6 shadow-xl">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
                 <div className="space-y-2">
                   <div className="flex items-center space-x-3">
@@ -1860,7 +1860,7 @@ function AuthenticatedAdminDashboard({
                   <button
                     onClick={handleSendTestEmail}
                     disabled={emailTestLoading}
-                    className="bg-[#0757D5] hover:bg-blue-600 disabled:opacity-50 text-white font-bold px-5 py-3 rounded-xl text-xs sm:text-sm shadow-md transition flex items-center justify-center space-x-2">
+                    className="bg-[#7C3AED] hover:bg-blue-600 disabled:opacity-50 text-white font-bold px-5 py-3 rounded-xl text-xs sm:text-sm shadow-md transition flex items-center justify-center space-x-2">
                     {emailTestLoading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                     <span>Send Test Alert to Owner</span>
                   </button>
@@ -1936,7 +1936,7 @@ function AuthenticatedAdminDashboard({
                         smtpUser: prev.smtpUser || prev.ownerEmail || 'lakshyagamer6067@gmail.com'
                       }));
                     }}
-                    className="shrink-0 bg-amber-400 hover:bg-amber-300 text-[#071B3A] font-black px-4 py-2 rounded-xl transition">
+                    className="shrink-0 bg-emerald-300 hover:bg-emerald-200 text-[#171923] font-black px-4 py-2 rounded-xl transition">
                     Configure Gmail SMTP
                   </button>
                 </div>
@@ -2002,7 +2002,7 @@ function AuthenticatedAdminDashboard({
                           type="checkbox"
                           checked={emailConfig.notifyOnNewApplication}
                           onChange={e => setEmailConfig({ ...emailConfig, notifyOnNewApplication: e.target.checked })}
-                          className="w-4 h-4 mt-0.5 accent-[#0757D5]"
+                          className="w-4 h-4 mt-0.5 accent-[#7C3AED]"
                         />
                         <div className="text-xs">
                           <span className="font-bold text-white block">New Subsidy Application</span>
@@ -2015,7 +2015,7 @@ function AuthenticatedAdminDashboard({
                           type="checkbox"
                           checked={emailConfig.notifyHighSubsidy}
                           onChange={e => setEmailConfig({ ...emailConfig, notifyHighSubsidy: e.target.checked })}
-                          className="w-4 h-4 mt-0.5 accent-[#0757D5]"
+                          className="w-4 h-4 mt-0.5 accent-[#7C3AED]"
                         />
                         <div className="text-xs">
                           <span className="font-bold text-white block">High-Value Subsidy Priority Badge</span>
@@ -2179,7 +2179,7 @@ function AuthenticatedAdminDashboard({
                       <button
                         onClick={handleSendTestEmail}
                         disabled={emailTestLoading}
-                        className="bg-[#0757D5] hover:bg-blue-600 text-white font-bold px-5 py-2.5 rounded-xl text-xs transition inline-flex items-center space-x-2">
+                        className="bg-[#7C3AED] hover:bg-blue-600 text-white font-bold px-5 py-2.5 rounded-xl text-xs transition inline-flex items-center space-x-2">
                         <Send className="w-3.5 h-3.5" />
                         <span>Dispatch Test Email Alert</span>
                       </button>
@@ -2240,7 +2240,7 @@ function AuthenticatedAdminDashboard({
                               </div>
                               <button
                                 onClick={() => setSelectedEmailLog(log)}
-                                className="text-[#00A6E8] hover:text-white font-bold flex items-center space-x-1 transition text-xs">
+                                className="text-[#6EE7B7] hover:text-white font-bold flex items-center space-x-1 transition text-xs">
                                 <Eye className="w-3.5 h-3.5" />
                                 <span>View Email HTML</span>
                               </button>
@@ -2274,7 +2274,7 @@ function AuthenticatedAdminDashboard({
               </div>
               <button
                 type="submit"
-                className="bg-[#0757D5] hover:bg-blue-600 text-white font-bold px-6 py-3 rounded-xl text-sm">
+                className="bg-[#7C3AED] hover:bg-blue-600 text-white font-bold px-6 py-3 rounded-xl text-sm">
                 Update Password
               </button>
             </form>
@@ -2386,7 +2386,7 @@ function AuthenticatedAdminDashboard({
                                 showToast('Failed to fetch document link.');
                               }
                             }}
-                            className="shrink-0 inline-flex items-center space-x-1 bg-[#0757D5] hover:bg-blue-600 text-white font-bold px-2.5 py-1.5 rounded-lg transition">
+                            className="shrink-0 inline-flex items-center space-x-1 bg-[#7C3AED] hover:bg-blue-600 text-white font-bold px-2.5 py-1.5 rounded-lg transition">
                             <Eye className="w-3.5 h-3.5" />
                             <span>View</span>
                           </button>
@@ -2478,7 +2478,7 @@ function AuthenticatedAdminDashboard({
             <div className="bg-slate-900 border border-slate-700 rounded-3xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6 lg:p-8 space-y-5 shadow-2xl">
               <div className="flex items-center justify-between border-b border-slate-800 pb-4">
                 <div className="flex items-center space-x-3">
-                  <div className="w-10 h-10 rounded-xl bg-blue-600/20 text-[#00A6E8] flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-xl bg-blue-600/20 text-[#6EE7B7] flex items-center justify-center shrink-0">
                     <Mail className="w-5 h-5" />
                   </div>
                   <div>

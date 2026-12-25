@@ -78,6 +78,12 @@ Never commit passwords, API keys, database credentials or private tokens.
 
 Use the development command defined in `package.json`.
 
+## Production persistence and secrets
+
+Before deploying, apply `supabase/migrations/20261225080000_business_persistence.sql` to the configured Supabase project. The migration creates a service-role-only application table and the private `customer-documents` storage bucket. Set `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `SUPABASE_STORAGE_BUCKET` in the hosting provider; never commit the service-role key.
+
+Set `SESSION_SECRET` to a cryptographically random value of at least 32 characters, independent of `ADMIN_PASSCODE`. Production startup intentionally fails if the session secret or Supabase persistence configuration is missing. The active in-memory application list cannot be recovered after a process restart; export any live records before changing a running deployment.
+
 ## 🔒 Security
 
 - Protected customer information

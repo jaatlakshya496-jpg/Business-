@@ -346,10 +346,10 @@ export default function App() {
   const navItems = rawNavItems.filter(item => item.visible);
 
   return (
-    <div className="min-h-screen bg-[#F4F8FF] text-[#071B3A] font-sans flex flex-col selection:bg-[#00A6E8] selection:text-white">
+    <div className="min-h-screen bg-[#F7F5FB] text-[#171923] font-sans flex flex-col selection:bg-[#6EE7B7] selection:text-white">
       {/* Top Promotional Banner */}
       {siteConfig.topBannerEnabled && (
-        <div className="bg-gradient-to-r from-[#071B3A] via-[#0B2D66] to-[#071B3A] text-white text-xs sm:text-sm py-2.5 px-4 text-center font-bold border-b border-blue-800/60">
+        <div className="bg-gradient-to-r from-[#171923] via-[#30224A] to-[#171923] text-white text-xs sm:text-sm py-2.5 px-4 text-center font-bold border-b border-blue-800/60">
           <span>{siteConfig.topBannerText}</span>
         </div>
       )}
@@ -367,8 +367,8 @@ export default function App() {
                 className="w-12 h-12 rounded-xl object-cover shadow-md border border-blue-200 shrink-0"
               />
               <div>
-                <span className="text-xl font-black tracking-tight text-[#071B3A]">{siteConfig.brandName}</span>
-                <span className="block text-xs font-semibold text-[#0757D5] tracking-wider uppercase">{siteConfig.brandSub}</span>
+                <span className="text-xl font-black tracking-tight text-[#171923]">{siteConfig.brandName}</span>
+                <span className="block text-xs font-semibold text-[#7C3AED] tracking-wider uppercase">{siteConfig.brandSub}</span>
               </div>
             </div>
 
@@ -378,7 +378,7 @@ export default function App() {
                 <button
                   key={item.key}
                   onClick={() => navigateTo(item.key)}
-                  className={`hover:text-[#0757D5] transition whitespace-nowrap ${currentRoute === item.key ? 'text-[#0757D5] border-b-2 border-[#0757D5] pb-1 font-bold' : ''}`}>
+                  className={`hover:text-[#7C3AED] transition whitespace-nowrap ${currentRoute === item.key ? 'text-[#7C3AED] border-b-2 border-[#7C3AED] pb-1 font-bold' : ''}`}>
                   {item.label}
                 </button>
               ))}
@@ -388,7 +388,7 @@ export default function App() {
             <div className="hidden md:flex items-center space-x-3">
               <button
                 onClick={() => navigateTo('apply')}
-                className="bg-gradient-to-r from-[#0757D5] to-[#00A6E8] text-white px-5 py-2.5 rounded-xl font-bold shadow-md hover:shadow-lg transition flex items-center space-x-2 text-sm">
+                className="bg-gradient-to-r from-[#7C3AED] to-[#6EE7B7] text-white px-5 py-2.5 rounded-xl font-bold shadow-md hover:shadow-lg transition flex items-center space-x-2 text-sm">
                 <span>Claim 80% Subsidy</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
@@ -412,13 +412,13 @@ export default function App() {
               <button
                 key={item.key}
                 onClick={() => navigateTo(item.key)}
-                className={`block w-full text-left py-2 font-semibold ${currentRoute === item.key ? 'text-[#0757D5]' : 'text-slate-700 hover:text-[#0757D5]'}`}>
+                className={`block w-full text-left py-2 font-semibold ${currentRoute === item.key ? 'text-[#7C3AED]' : 'text-slate-700 hover:text-[#7C3AED]'}`}>
                 {item.label}
               </button>
             ))}
             <button
               onClick={() => navigateTo('apply')}
-              className="w-full bg-[#0757D5] text-white font-bold py-3 rounded-xl shadow mt-2">
+              className="w-full bg-[#7C3AED] text-white font-bold py-3 rounded-xl shadow mt-2">
               Claim 50%–80% Subsidy Now
             </button>
           </div>
@@ -452,11 +452,12 @@ export default function App() {
             }}
           />
         )}
-        {currentRoute === 'documents' && <DocumentsPage navigateTo={navigateTo} />}
+        {currentRoute === 'documents' && <DocumentsPage navigateTo={navigateTo} firebaseUser={firebaseUser} />}
         {currentRoute === 'track' && (
           <TrackPage
             initialTrackId={activeApplicantId}
             navigateTo={navigateTo}
+            customerSession={customerSession}
             onOpenDashboard={(appId) => {
               setActiveApplicantId(appId);
               navigateTo('dashboard');
@@ -490,7 +491,7 @@ export default function App() {
       </main>
 
       {/* Footer */}
-      <footer className="bg-[#071B3A] text-white pt-16 pb-12 border-t border-blue-900">
+      <footer className="bg-[#171923] text-white pt-16 pb-12 border-t border-blue-900">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 mb-12">
             <div className="lg:col-span-2 space-y-4">
@@ -512,7 +513,7 @@ export default function App() {
             </div>
 
             <div>
-              <h3 className="text-sm font-bold uppercase tracking-wider text-[#00A6E8] mb-4">Quick Links</h3>
+              <h3 className="text-sm font-bold uppercase tracking-wider text-[#6EE7B7] mb-4">Quick Links</h3>
               <ul className="space-y-2.5 text-sm text-slate-300">
                 <li><button onClick={() => navigateTo('home')} className="hover:text-white transition">Home</button></li>
                 <li><button onClick={() => navigateTo('offers')} className="hover:text-white transition">50%–80% Subsidy & Offers</button></li>
@@ -522,7 +523,7 @@ export default function App() {
             </div>
 
             <div>
-              <h3 className="text-sm font-bold uppercase tracking-wider text-[#00A6E8] mb-4">Services & Support</h3>
+              <h3 className="text-sm font-bold uppercase tracking-wider text-[#6EE7B7] mb-4">Services & Support</h3>
               <ul className="space-y-2.5 text-sm text-slate-300">
                 <li><button onClick={() => navigateTo('apply')} className="hover:text-white transition">Apply for Monthly Subsidy</button></li>
                 <li><button onClick={() => navigateTo('documents')} className="hover:text-white transition">Upload Documents</button></li>
@@ -533,7 +534,7 @@ export default function App() {
             </div>
 
             <div>
-              <h3 className="text-sm font-bold uppercase tracking-wider text-[#00A6E8] mb-4">Legal & Privacy</h3>
+              <h3 className="text-sm font-bold uppercase tracking-wider text-[#6EE7B7] mb-4">Legal & Privacy</h3>
               <ul className="space-y-2.5 text-sm text-slate-300">
                 <li><button onClick={() => navigateTo('privacy')} className="hover:text-white transition">Privacy Policy</button></li>
                 <li><button onClick={() => navigateTo('terms')} className="hover:text-white transition">Terms & Conditions</button></li>
@@ -608,13 +609,13 @@ function HomePage({
   return (
     <div className="space-y-14 pb-16">
       {/* Hero Section */}
-      <section className="relative bg-gradient-to-r from-[#071B3A] via-[#0757D5] to-[#00A6E8] text-white overflow-hidden py-16 lg:py-24">
+      <section className="relative bg-gradient-to-r from-[#171923] via-[#7C3AED] to-[#6EE7B7] text-white overflow-hidden py-16 lg:py-24">
         <div className="absolute inset-0 opacity-15 bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:16px_16px]"></div>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
             <div className="lg:col-span-7 space-y-6">
-              <div className="inline-flex items-center space-x-2 bg-white/10 backdrop-blur-md px-4 py-2 rounded-full border border-white/20 text-xs font-bold uppercase tracking-wider text-amber-200">
-                <Sparkles className="w-4 h-4 text-amber-300 animate-pulse" />
+              <div className="inline-flex items-center space-x-2 bg-white/10 backdrop-blur-md px-4 py-2 rounded-full border border-white/20 text-xs font-bold uppercase tracking-wider text-emerald-300">
+                <Sparkles className="w-4 h-4 text-emerald-300 animate-pulse" />
                 <span>{siteConfig.heroBadge}</span>
               </div>
               <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-tight">
@@ -626,7 +627,7 @@ function HomePage({
               <div className="flex flex-wrap gap-4 pt-2">
                 <button
                   onClick={() => navigateTo('offers')}
-                  className="bg-amber-400 hover:bg-amber-300 text-[#071B3A] font-black px-7 py-4 rounded-2xl shadow-xl hover:scale-105 transition flex items-center space-x-3 text-base sm:text-lg">
+                  className="bg-emerald-300 hover:bg-emerald-200 text-[#171923] font-black px-7 py-4 rounded-2xl shadow-xl hover:scale-105 transition flex items-center space-x-3 text-base sm:text-lg">
                   <span>{siteConfig.heroPrimaryBtn}</span>
                   <ArrowRight className="w-5 h-5" />
                 </button>
@@ -640,7 +641,7 @@ function HomePage({
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-8 border-t border-white/15">
                 <div>
-                  <div className="text-2xl sm:text-3xl font-black text-amber-300">50%–80%</div>
+                  <div className="text-2xl sm:text-3xl font-black text-emerald-300">50%–80%</div>
                   <div className="text-xs text-slate-200 font-medium">Up To Monthly Subsidy</div>
                 </div>
                 <div>
@@ -667,14 +668,14 @@ function HomePage({
                     alt="Smart LED TV"
                     className="rounded-2xl shadow-lg w-full object-cover h-72 sm:h-80"
                   />
-                  <div className="absolute top-8 right-8 bg-amber-400 text-[#071B3A] font-black px-4 py-2 rounded-2xl shadow-xl text-xs sm:text-sm border-2 border-white">
+                  <div className="absolute top-8 right-8 bg-emerald-300 text-[#171923] font-black px-4 py-2 rounded-2xl shadow-xl text-xs sm:text-sm border-2 border-white">
                     {siteConfig.heroCardBadge}
                   </div>
                   <div className="absolute top-8 left-8 bg-emerald-500 text-white font-black px-3 py-1.5 rounded-xl shadow-lg text-xs border border-white/50">
                     +₹15,000 EXCHANGE
                   </div>
-                  <div className="mt-4 p-4 bg-white/95 text-[#071B3A] rounded-2xl shadow">
-                    <div className="flex items-center space-x-2 text-xs font-bold text-[#0757D5] uppercase">
+                  <div className="mt-4 p-4 bg-white/95 text-[#171923] rounded-2xl shadow">
+                    <div className="flex items-center space-x-2 text-xs font-bold text-[#7C3AED] uppercase">
                       <ShieldCheck className="w-4 h-4 text-emerald-600" />
                       <span>{siteConfig.heroCardTitle}</span>
                     </div>
@@ -696,11 +697,11 @@ function HomePage({
               className="bg-gradient-to-br from-emerald-600 to-teal-700 text-white p-6 rounded-3xl shadow-xl border border-emerald-400/30 cursor-pointer hover:-translate-y-1 transition group">
               <div className="flex items-center justify-between">
                 <span className="bg-white/20 px-2.5 py-1 rounded-lg text-[11px] font-black uppercase">Top Benefit</span>
-                <Percent className="w-6 h-6 text-amber-300 group-hover:scale-110 transition" />
+                <Percent className="w-6 h-6 text-emerald-300 group-hover:scale-110 transition" />
               </div>
               <h3 className="text-xl font-black mt-3">50% – 80% Subsidy</h3>
               <p className="text-emerald-100 text-xs mt-1">Credited monthly over 8 to 12 months directly on eligible LED TVs.</p>
-              <div className="mt-4 text-xs font-black text-amber-300 flex items-center space-x-1">
+              <div className="mt-4 text-xs font-black text-emerald-300 flex items-center space-x-1">
                 <span>Claim 80% Subsidy</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </div>
@@ -708,7 +709,7 @@ function HomePage({
 
             <div
               onClick={() => navigateTo('eligibility')}
-              className="bg-gradient-to-br from-[#0757D5] to-blue-700 text-white p-6 rounded-3xl shadow-xl border border-blue-400/30 cursor-pointer hover:-translate-y-1 transition group">
+              className="bg-gradient-to-br from-[#7C3AED] to-blue-700 text-white p-6 rounded-3xl shadow-xl border border-blue-400/30 cursor-pointer hover:-translate-y-1 transition group">
               <div className="flex items-center justify-between">
                 <span className="bg-white/20 px-2.5 py-1 rounded-lg text-[11px] font-black uppercase">Monthly Plan</span>
                 <Calendar className="w-6 h-6 text-cyan-300 group-hover:scale-110 transition" />
@@ -738,7 +739,7 @@ function HomePage({
 
             <div
               onClick={() => navigateTo('products')}
-              className="bg-gradient-to-br from-[#071B3A] to-slate-900 text-white p-6 rounded-3xl shadow-xl border border-slate-700 cursor-pointer hover:-translate-y-1 transition group">
+              className="bg-gradient-to-br from-[#171923] to-slate-900 text-white p-6 rounded-3xl shadow-xl border border-slate-700 cursor-pointer hover:-translate-y-1 transition group">
               <div className="flex items-center justify-between">
                 <span className="bg-cyan-500/20 text-cyan-300 px-2.5 py-1 rounded-lg text-[11px] font-black uppercase">Mega Catalog</span>
                 <Gift className="w-6 h-6 text-cyan-400 group-hover:scale-110 transition" />
@@ -760,32 +761,32 @@ function HomePage({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
             <div
               onClick={() => navigateTo('offers')}
-              className="bg-white p-8 rounded-3xl shadow-xl border border-blue-100 hover:border-[#0757D5] transition group cursor-pointer flex items-center space-x-6">
-              <div className="w-16 h-16 rounded-2xl bg-blue-50 text-[#0757D5] flex items-center justify-center group-hover:scale-110 transition shrink-0">
+              className="bg-white p-8 rounded-3xl shadow-xl border border-blue-100 hover:border-[#7C3AED] transition group cursor-pointer flex items-center space-x-6">
+              <div className="w-16 h-16 rounded-2xl bg-blue-50 text-[#7C3AED] flex items-center justify-center group-hover:scale-110 transition shrink-0">
                 <Tag className="w-8 h-8" />
               </div>
               <div className="flex-grow">
-                <div className="text-xs font-bold text-[#0757D5] uppercase tracking-wider">50%–80% Subsidy + Discounts</div>
-                <h2 className="text-2xl font-black text-[#071B3A] mt-1">Offers, Cashback & Exchange Deals</h2>
+                <div className="text-xs font-bold text-[#7C3AED] uppercase tracking-wider">50%–80% Subsidy + Discounts</div>
+                <h2 className="text-2xl font-black text-[#171923] mt-1">Offers, Cashback & Exchange Deals</h2>
                 <p className="text-slate-600 text-sm mt-1">Explore {offers.length || 36}+ deals with 8–12 month subsidy payouts, UPI cashback & old TV exchange.</p>
               </div>
-              <div className="w-10 h-10 rounded-full bg-blue-50 text-[#0757D5] flex items-center justify-center group-hover:bg-[#0757D5] group-hover:text-white transition">
+              <div className="w-10 h-10 rounded-full bg-blue-50 text-[#7C3AED] flex items-center justify-center group-hover:bg-[#7C3AED] group-hover:text-white transition">
                 <ChevronRight className="w-5 h-5" />
               </div>
             </div>
 
             <div
               onClick={() => navigateTo('products')}
-              className="bg-white p-8 rounded-3xl shadow-xl border border-blue-100 hover:border-[#00A6E8] transition group cursor-pointer flex items-center space-x-6">
-              <div className="w-16 h-16 rounded-2xl bg-cyan-50 text-[#00A6E8] flex items-center justify-center group-hover:scale-110 transition shrink-0">
+              className="bg-white p-8 rounded-3xl shadow-xl border border-blue-100 hover:border-[#6EE7B7] transition group cursor-pointer flex items-center space-x-6">
+              <div className="w-16 h-16 rounded-2xl bg-cyan-50 text-[#6EE7B7] flex items-center justify-center group-hover:scale-110 transition shrink-0">
                 <Tv className="w-8 h-8" />
               </div>
               <div className="flex-grow">
-                <div className="text-xs font-bold text-[#00A6E8] uppercase tracking-wider">Complete {products.length || 108} TV Collection</div>
-                <h2 className="text-2xl font-black text-[#071B3A] mt-1">All Inches LED, QLED & OLED TVs</h2>
+                <div className="text-xs font-bold text-[#6EE7B7] uppercase tracking-wider">Complete {products.length || 108} TV Collection</div>
+                <h2 className="text-2xl font-black text-[#171923] mt-1">All Inches LED, QLED & OLED TVs</h2>
                 <p className="text-slate-600 text-sm mt-1">Browse 108+ models across 24", 32", 40", 43", 50", 55", 65", 75" & 85" screen sizes.</p>
               </div>
-              <div className="w-10 h-10 rounded-full bg-cyan-50 text-[#00A6E8] flex items-center justify-center group-hover:bg-[#00A6E8] group-hover:text-white transition">
+              <div className="w-10 h-10 rounded-full bg-cyan-50 text-[#6EE7B7] flex items-center justify-center group-hover:bg-[#6EE7B7] group-hover:text-white transition">
                 <ChevronRight className="w-5 h-5" />
               </div>
             </div>
@@ -798,23 +799,23 @@ function HomePage({
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6">
             <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-[#0757D5]">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#7C3AED]">
                 {products.length || 108} LED TVs • 50%–80% Monthly Subsidy + Exchange + Cashback
               </span>
-              <h2 className="text-3xl font-black text-[#071B3A] mt-1">All Inch LED TV Models & Monthly Subsidy Plans</h2>
+              <h2 className="text-3xl font-black text-[#171923] mt-1">All Inch LED TV Models & Monthly Subsidy Plans</h2>
             </div>
 
             {/* Monthly Duration Preview Selector (8 to 12 Months) */}
             <div className="bg-white border border-blue-200 rounded-2xl p-2 flex flex-wrap items-center gap-1.5 shadow-sm">
               <span className="text-xs font-bold text-slate-500 px-2 flex items-center space-x-1">
-                <Calendar className="w-3.5 h-3.5 text-[#0757D5]" />
+                <Calendar className="w-3.5 h-3.5 text-[#7C3AED]" />
                 <span>Subsidy Plan:</span>
               </span>
               {MONTHLY_PLAN_OPTIONS.map(m => (
                 <button
                   key={m}
                   onClick={() => setPlanMonths(m)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-black transition ${planMonths === m ? 'bg-[#0757D5] text-white shadow' : 'text-slate-600 hover:bg-blue-50'}`}>
+                  className={`px-3 py-1.5 rounded-xl text-xs font-black transition ${planMonths === m ? 'bg-[#7C3AED] text-white shadow' : 'text-slate-600 hover:bg-blue-50'}`}>
                   {m} Mo
                 </button>
               ))}
@@ -828,7 +829,7 @@ function HomePage({
                 <button
                   key={size}
                   onClick={() => { setSelectedSize(size); setPage(1); }}
-                  className={`px-4 py-2 rounded-xl font-bold text-xs sm:text-sm transition ${selectedSize === size ? 'bg-[#0757D5] text-white shadow-md' : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'}`}>
+                  className={`px-4 py-2 rounded-xl font-bold text-xs sm:text-sm transition ${selectedSize === size ? 'bg-[#7C3AED] text-white shadow-md' : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'}`}>
                   {size}
                 </button>
               ))}
@@ -840,14 +841,14 @@ function HomePage({
                   <button
                     key={offerCat}
                     onClick={() => { setSelectedOfferFilter(offerCat); setPage(1); }}
-                    className={`px-3.5 py-1.5 rounded-xl font-bold text-xs transition ${selectedOfferFilter === offerCat ? 'bg-amber-400 text-[#071B3A] shadow' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'}`}>
+                    className={`px-3.5 py-1.5 rounded-xl font-bold text-xs transition ${selectedOfferFilter === offerCat ? 'bg-emerald-300 text-[#171923] shadow' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'}`}>
                     {offerCat}
                   </button>
                 ))}
               </div>
               <button
                 onClick={() => navigateTo('products')}
-                className="text-[#0757D5] hover:text-[#071B3A] font-bold text-sm flex items-center space-x-1.5">
+                className="text-[#7C3AED] hover:text-[#171923] font-bold text-sm flex items-center space-x-1.5">
                 <span>Explore Full {products.length || 108} TVs Catalog</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
@@ -864,7 +865,7 @@ function HomePage({
                   setSelectedOfferFilter('All');
                   setPage(1);
                 }}
-                className="bg-[#0757D5] hover:bg-blue-700 text-white font-bold px-5 py-2.5 rounded-xl text-sm transition">
+                className="bg-[#7C3AED] hover:bg-blue-700 text-white font-bold px-5 py-2.5 rounded-xl text-sm transition">
                 Reset All Filters
               </button>
             </div>
@@ -878,8 +879,8 @@ function HomePage({
                 return (
                   <div key={item.id || idx} className="bg-white rounded-3xl overflow-hidden shadow-lg border border-blue-50 hover:shadow-xl hover:border-blue-200 transition flex flex-col">
                     {/* Prominent Top Offer Banner inside Card */}
-                    <div className="bg-gradient-to-r from-[#071B3A] to-[#0757D5] text-white px-4 py-2 flex items-center justify-between text-[11px] font-black">
-                      <span className="text-amber-300">{subPct}% SUBSIDY • {planMonths} MO PLAN</span>
+                    <div className="bg-gradient-to-r from-[#171923] to-[#7C3AED] text-white px-4 py-2 flex items-center justify-between text-[11px] font-black">
+                      <span className="text-emerald-300">{subPct}% SUBSIDY • {planMonths} MO PLAN</span>
                       <span className="bg-white/15 px-2 py-0.5 rounded-md">{item.offerType || 'Special Deal'}</span>
                     </div>
 
@@ -891,11 +892,11 @@ function HomePage({
                       <span className="absolute top-3 left-3 bg-emerald-600 text-white text-xs font-black px-3 py-1.5 rounded-xl shadow">
                         ₹{monthlyPayout.toLocaleString()}/mo
                       </span>
-                      <span className="absolute bottom-3 left-3 bg-[#071B3A]/90 backdrop-blur-md text-white text-xs font-bold px-3 py-1 rounded-lg">
+                      <span className="absolute bottom-3 left-3 bg-[#171923]/90 backdrop-blur-md text-white text-xs font-bold px-3 py-1 rounded-lg">
                         {item.size}
                       </span>
                       {item.extraBadge && (
-                        <span className="absolute bottom-3 right-3 bg-amber-400 text-[#071B3A] text-[10px] font-black px-2.5 py-1 rounded-lg shadow">
+                        <span className="absolute bottom-3 right-3 bg-emerald-300 text-[#171923] text-[10px] font-black px-2.5 py-1 rounded-lg shadow">
                           {item.extraBadge}
                         </span>
                       )}
@@ -903,11 +904,11 @@ function HomePage({
 
                     <div className="p-5 flex flex-col flex-grow justify-between space-y-4">
                       <div>
-                        <h3 className="font-bold text-[#071B3A] text-base sm:text-lg line-clamp-2">{item.name}</h3>
+                        <h3 className="font-bold text-[#171923] text-base sm:text-lg line-clamp-2">{item.name}</h3>
                         <p className="text-xs text-slate-500 mt-1">{item.resolution}</p>
 
                         <div className="flex items-baseline space-x-2 mt-3">
-                          <span className="text-2xl font-black text-[#0757D5]">₹{item.price?.toLocaleString()}</span>
+                          <span className="text-2xl font-black text-[#7C3AED]">₹{item.price?.toLocaleString()}</span>
                           <span className="text-sm text-slate-400 line-through">₹{item.originalPrice?.toLocaleString()}</span>
                         </div>
 
@@ -935,7 +936,7 @@ function HomePage({
                           subsidyMonths: planMonths,
                           tvPrice: item.price
                         })}
-                        className="w-full bg-[#0757D5] hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow transition flex items-center justify-center space-x-2 text-sm">
+                        className="w-full bg-[#7C3AED] hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow transition flex items-center justify-center space-x-2 text-sm">
                         <span>Apply for {subPct}% Subsidy</span>
                         <ArrowRight className="w-4 h-4" />
                       </button>
@@ -968,7 +969,7 @@ function HomePage({
               </button>
               <button
                 onClick={() => navigateTo('products')}
-                className="px-4 py-2 rounded-xl bg-[#071B3A] text-white text-xs font-bold hover:bg-[#0757D5] transition">
+                className="px-4 py-2 rounded-xl bg-[#171923] text-white text-xs font-bold hover:bg-[#7C3AED] transition">
                 View All {products.length} TVs
               </button>
             </div>
@@ -979,12 +980,12 @@ function HomePage({
       {/* Eligibility & Monthly Subsidy Calculator Banner */}
       {siteConfig.showEligibilityBanner && (
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          <div className="bg-gradient-to-r from-[#071B3A] to-[#0757D5] text-white rounded-3xl p-8 lg:p-12 shadow-2xl relative overflow-hidden flex flex-col lg:flex-row items-center justify-between">
+          <div className="bg-gradient-to-r from-[#171923] to-[#7C3AED] text-white rounded-3xl p-8 lg:p-12 shadow-2xl relative overflow-hidden flex flex-col lg:flex-row items-center justify-between">
             <div className="absolute right-0 top-0 opacity-10 translate-x-12 -translate-y-12">
               <Calculator className="w-96 h-96" />
             </div>
             <div className="space-y-4 max-w-2xl relative z-10">
-              <span className="bg-[#00A6E8] text-white text-xs font-extrabold px-3 py-1.5 rounded-lg uppercase tracking-wider">
+              <span className="bg-[#6EE7B7] text-white text-xs font-extrabold px-3 py-1.5 rounded-lg uppercase tracking-wider">
                 50%–80% Monthly Subsidy Calculator
               </span>
               <h2 className="text-3xl lg:text-4xl font-black tracking-tight">Calculate Your 8 to 12 Month Subsidy Payout</h2>
@@ -995,7 +996,7 @@ function HomePage({
             <div className="mt-8 lg:mt-0 relative z-10">
               <button
                 onClick={() => navigateTo('eligibility')}
-                className="bg-amber-400 hover:bg-amber-300 text-[#071B3A] font-black px-8 py-4 rounded-2xl shadow-xl text-lg transition flex items-center space-x-3">
+                className="bg-emerald-300 hover:bg-emerald-200 text-[#171923] font-black px-8 py-4 rounded-2xl shadow-xl text-lg transition flex items-center space-x-3">
                 <span>Open Subsidy Calculator</span>
                 <ArrowRight className="w-5 h-5" />
               </button>
@@ -1008,18 +1009,18 @@ function HomePage({
       {siteConfig.showHowItWorks && (
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
           <div className="text-center max-w-2xl mx-auto mb-12">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#0757D5]">Simple 4-Step Process</span>
-            <h2 className="text-3xl font-black text-[#071B3A] mt-1">How 50%–80% Monthly Subsidy Works</h2>
+            <span className="text-xs font-bold uppercase tracking-wider text-[#7C3AED]">Simple 4-Step Process</span>
+            <h2 className="text-3xl font-black text-[#171923] mt-1">How 50%–80% Monthly Subsidy Works</h2>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
             {(siteConfig.howItWorksSteps || []).map((item: any, idx: number) => (
               <div key={idx} className="bg-white p-8 rounded-3xl shadow-lg border border-blue-50 relative">
-                <div className="text-5xl font-black text-[#00A6E8]/20 absolute top-4 right-6">{item.step}</div>
-                <div className="w-12 h-12 rounded-xl bg-blue-50 text-[#0757D5] font-black text-lg flex items-center justify-center mb-6">
+                <div className="text-5xl font-black text-[#6EE7B7]/20 absolute top-4 right-6">{item.step}</div>
+                <div className="w-12 h-12 rounded-xl bg-blue-50 text-[#7C3AED] font-black text-lg flex items-center justify-center mb-6">
                   {item.step}
                 </div>
-                <h3 className="text-lg font-bold text-[#071B3A] mb-2">{item.title}</h3>
+                <h3 className="text-lg font-bold text-[#171923] mb-2">{item.title}</h3>
                 <p className="text-slate-600 text-sm">{item.desc}</p>
               </div>
             ))}
@@ -1030,16 +1031,16 @@ function HomePage({
       {/* Frequently Asked Questions (FAQ) Section */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         <div className="text-center max-w-2xl mx-auto mb-12">
-          <span className="text-xs font-bold uppercase tracking-wider text-[#0757D5]">Common Questions & Answers</span>
-          <h2 className="text-3xl font-black text-[#071B3A] mt-1">Frequently Asked Questions</h2>
+          <span className="text-xs font-bold uppercase tracking-wider text-[#7C3AED]">Common Questions & Answers</span>
+          <h2 className="text-3xl font-black text-[#171923] mt-1">Frequently Asked Questions</h2>
           <p className="text-slate-600 text-sm mt-2">Everything you need to know about Sainex LED TV 50%–80% monthly subsidy plans, eligibility, and application steps.</p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-5xl mx-auto">
           {HOME_FAQS.map((faq, i) => (
             <div key={i} className="bg-white p-7 rounded-3xl shadow-lg border border-blue-50 space-y-2.5">
-              <h3 className="font-black text-[#071B3A] text-base sm:text-lg flex items-start space-x-3">
-                <span className="w-7 h-7 rounded-xl bg-blue-50 text-[#0757D5] font-black text-xs flex items-center justify-center shrink-0 mt-0.5">
+              <h3 className="font-black text-[#171923] text-base sm:text-lg flex items-start space-x-3">
+                <span className="w-7 h-7 rounded-xl bg-blue-50 text-[#7C3AED] font-black text-xs flex items-center justify-center shrink-0 mt-0.5">
                   Q{i + 1}
                 </span>
                 <span>{faq.q}</span>
@@ -1086,9 +1087,9 @@ function OffersPage({ navigateTo, offers }: { navigateTo: (r: PublicRoute, opts?
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
-      <div className="bg-gradient-to-r from-[#071B3A] to-[#0757D5] text-white p-8 lg:p-12 rounded-3xl shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+      <div className="bg-gradient-to-r from-[#171923] to-[#7C3AED] text-white p-8 lg:p-12 rounded-3xl shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="space-y-4">
-          <span className="bg-amber-400 text-[#071B3A] text-xs font-black px-3 py-1.5 rounded-lg uppercase tracking-wider">
+          <span className="bg-emerald-300 text-[#171923] text-xs font-black px-3 py-1.5 rounded-lg uppercase tracking-wider">
             50% – 80% Subsidy + Discounts + Exchange
           </span>
           <h1 className="text-3xl lg:text-4xl font-black">All LED TV Offers & Monthly Subsidy Plans (24" to 85")</h1>
@@ -1103,7 +1104,7 @@ function OffersPage({ navigateTo, offers }: { navigateTo: (r: PublicRoute, opts?
               <button
                 key={m}
                 onClick={() => setPreviewMonths(m)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-black transition ${previewMonths === m ? 'bg-amber-400 text-[#071B3A]' : 'bg-white/15 text-white hover:bg-white/25'}`}>
+                className={`px-3 py-1.5 rounded-xl text-xs font-black transition ${previewMonths === m ? 'bg-emerald-300 text-[#171923]' : 'bg-white/15 text-white hover:bg-white/25'}`}>
                 {m} Mo
               </button>
             ))}
@@ -1117,7 +1118,7 @@ function OffersPage({ navigateTo, offers }: { navigateTo: (r: PublicRoute, opts?
             <button
               key={type}
               onClick={() => setFilterType(type)}
-              className={`px-5 py-2.5 rounded-xl font-bold text-sm transition ${filterType === type ? 'bg-[#0757D5] text-white shadow-md' : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'}`}>
+              className={`px-5 py-2.5 rounded-xl font-bold text-sm transition ${filterType === type ? 'bg-[#7C3AED] text-white shadow-md' : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'}`}>
               {type}
             </button>
           ))}
@@ -1128,7 +1129,7 @@ function OffersPage({ navigateTo, offers }: { navigateTo: (r: PublicRoute, opts?
             <button
               key={size}
               onClick={() => setFilterSize(size)}
-              className={`px-4 py-2 rounded-xl font-bold text-xs transition ${filterSize === size ? 'bg-[#071B3A] text-white shadow' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'}`}>
+              className={`px-4 py-2 rounded-xl font-bold text-xs transition ${filterSize === size ? 'bg-[#171923] text-white shadow' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'}`}>
               {size}
             </button>
           ))}
@@ -1144,7 +1145,7 @@ function OffersPage({ navigateTo, offers }: { navigateTo: (r: PublicRoute, opts?
               setFilterType('All');
               setFilterSize('All');
             }}
-            className="bg-[#0757D5] hover:bg-blue-700 text-white font-bold px-5 py-2.5 rounded-xl text-sm transition">
+            className="bg-[#7C3AED] hover:bg-blue-700 text-white font-bold px-5 py-2.5 rounded-xl text-sm transition">
             Reset Offer Filters
           </button>
         </div>
@@ -1169,7 +1170,7 @@ function OffersPage({ navigateTo, offers }: { navigateTo: (r: PublicRoute, opts?
                         {offer.discountBadge || `${offer.discountPercentage}% OFF`}
                       </span>
                       {offer.size && (
-                        <span className="bg-[#071B3A] text-white text-xs font-bold px-2.5 py-1 rounded-lg">
+                        <span className="bg-[#171923] text-white text-xs font-bold px-2.5 py-1 rounded-lg">
                           {offer.size}
                         </span>
                       )}
@@ -1177,12 +1178,12 @@ function OffersPage({ navigateTo, offers }: { navigateTo: (r: PublicRoute, opts?
                     <span className="text-[11px] font-bold text-slate-400">Valid till {offer.validUntil}</span>
                   </div>
 
-                  <h3 className="text-xl font-black text-[#071B3A]">{offer.title}</h3>
-                  <p className="text-xs font-bold text-[#0757D5]">{offer.model}</p>
+                  <h3 className="text-xl font-black text-[#171923]">{offer.title}</h3>
+                  <p className="text-xs font-bold text-[#7C3AED]">{offer.model}</p>
                   <p className="text-slate-600 text-sm leading-relaxed">{offer.description}</p>
 
                   <div className="bg-blue-50/70 border border-blue-100 rounded-2xl p-3 text-xs space-y-1">
-                    <div className="flex justify-between font-bold text-[#071B3A]">
+                    <div className="flex justify-between font-bold text-[#171923]">
                       <span>Total Subsidy ({subPct}%):</span>
                       <span className="text-emerald-700">₹{totalSub.toLocaleString()}</span>
                     </div>
@@ -1197,7 +1198,7 @@ function OffersPage({ navigateTo, offers }: { navigateTo: (r: PublicRoute, opts?
                   </div>
 
                   <div className="flex items-baseline space-x-2 pt-1">
-                    <span className="text-2xl font-black text-[#0757D5]">₹{offer.offerPrice?.toLocaleString()}</span>
+                    <span className="text-2xl font-black text-[#7C3AED]">₹{offer.offerPrice?.toLocaleString()}</span>
                     <span className="text-sm text-slate-400 line-through">₹{offer.originalPrice?.toLocaleString()}</span>
                   </div>
                 </div>
@@ -1211,7 +1212,7 @@ function OffersPage({ navigateTo, offers }: { navigateTo: (r: PublicRoute, opts?
                       subsidyMonths: previewMonths,
                       tvPrice: offer.offerPrice
                     })}
-                    className="w-full bg-[#0757D5] hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow transition flex items-center justify-center space-x-2">
+                    className="w-full bg-[#7C3AED] hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow transition flex items-center justify-center space-x-2">
                     <span>Book Offer & {subPct}% Subsidy</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
@@ -1277,10 +1278,10 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
       <div className="bg-white p-8 rounded-3xl shadow-md border border-blue-50 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-[#0757D5]">
+          <span className="text-xs font-bold uppercase tracking-wider text-[#7C3AED]">
             Complete {products.length} LED TV Collection (24" to 85")
           </span>
-          <h1 className="text-3xl font-black text-[#071B3A] mt-1">All {products.length} LED TV Models & Monthly Subsidy</h1>
+          <h1 className="text-3xl font-black text-[#171923] mt-1">All {products.length} LED TV Models & Monthly Subsidy</h1>
           <p className="text-slate-600 text-sm mt-1">
             Compare 50%–80% subsidy payouts (8–12 months), instant discounts up to 45%, cashback, and Haryana district hub offers.
           </p>
@@ -1293,13 +1294,13 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
               placeholder="Search model, series, SKU, size..."
               value={searchTerm}
               onChange={e => { setSearchTerm(e.target.value); setPage(1); }}
-              className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-medium"
+              className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7C3AED] text-sm font-medium"
             />
           </div>
           <select
             value={sortBy}
             onChange={e => setSortBy(e.target.value as any)}
-            className="px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold text-[#071B3A]">
+            className="px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold text-[#171923]">
             <option value="default">Sort: Featured</option>
             <option value="subsidy_desc">Highest Subsidy (80% First)</option>
             <option value="exchange_desc">Highest Exchange Bonus</option>
@@ -1318,7 +1319,7 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
               <button
                 key={size}
                 onClick={() => { setSelectedSize(size); setPage(1); }}
-                className={`px-4 py-2 rounded-xl font-bold text-xs sm:text-sm transition ${selectedSize === size ? 'bg-[#0757D5] text-white shadow-md' : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200'}`}>
+                className={`px-4 py-2 rounded-xl font-bold text-xs sm:text-sm transition ${selectedSize === size ? 'bg-[#7C3AED] text-white shadow-md' : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200'}`}>
                 {size} ({count})
               </button>
             );
@@ -1329,8 +1330,8 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
         <div className="pt-3 border-t border-slate-100 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center space-x-2">
-              <MapPin className="w-4 h-4 text-[#0757D5]" />
-              <span className="text-xs font-black uppercase tracking-wider text-[#071B3A]">
+              <MapPin className="w-4 h-4 text-[#7C3AED]" />
+              <span className="text-xs font-black uppercase tracking-wider text-[#171923]">
                 Haryana District Availability & Local Hub Offers
               </span>
             </div>
@@ -1339,7 +1340,7 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
                 aria-label="Filter by Haryana District"
                 value={selectedDistrict}
                 onChange={e => { setSelectedDistrict(e.target.value); setPage(1); }}
-                className="px-4 py-2 rounded-xl border border-blue-200 bg-blue-50/70 text-xs sm:text-sm font-bold text-[#071B3A] focus:outline-none focus:border-[#0757D5]">
+                className="px-4 py-2 rounded-xl border border-blue-200 bg-blue-50/70 text-xs sm:text-sm font-bold text-[#171923] focus:outline-none focus:border-[#7C3AED]">
                 <option value="All">All Haryana Districts ({products.length} Models)</option>
                 {HARYANA_DISTRICTS.map(dist => {
                   const distCount = products.filter(p => !Array.isArray(p.availableDistricts) || p.availableDistricts.includes(dist)).length;
@@ -1363,14 +1364,14 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
           <div className="flex flex-wrap gap-1.5">
             <button
               onClick={() => { setSelectedDistrict('All'); setPage(1); }}
-              className={`px-3 py-1.5 rounded-xl font-bold text-xs transition ${selectedDistrict === 'All' ? 'bg-[#071B3A] text-white shadow' : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200'}`}>
+              className={`px-3 py-1.5 rounded-xl font-bold text-xs transition ${selectedDistrict === 'All' ? 'bg-[#171923] text-white shadow' : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200'}`}>
               All Haryana
             </button>
             {HARYANA_DISTRICTS.map(dist => (
               <button
                 key={dist}
                 onClick={() => { setSelectedDistrict(dist); setPage(1); }}
-                className={`px-3 py-1.5 rounded-xl font-bold text-xs transition ${selectedDistrict === dist ? 'bg-[#0757D5] text-white shadow' : 'bg-slate-50 text-slate-600 hover:bg-blue-50 border border-slate-200'}`}>
+                className={`px-3 py-1.5 rounded-xl font-bold text-xs transition ${selectedDistrict === dist ? 'bg-[#7C3AED] text-white shadow' : 'bg-slate-50 text-slate-600 hover:bg-blue-50 border border-slate-200'}`}>
                 {dist}
               </button>
             ))}
@@ -1383,7 +1384,7 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
               <button
                 key={offerCat}
                 onClick={() => { setSelectedOfferType(offerCat); setPage(1); }}
-                className={`px-3.5 py-1.5 rounded-xl font-bold text-xs transition ${selectedOfferType === offerCat ? 'bg-amber-400 text-[#071B3A] shadow' : 'bg-slate-50 text-slate-600 hover:bg-slate-100'}`}>
+                className={`px-3.5 py-1.5 rounded-xl font-bold text-xs transition ${selectedOfferType === offerCat ? 'bg-emerald-300 text-[#171923] shadow' : 'bg-slate-50 text-slate-600 hover:bg-slate-100'}`}>
                 {offerCat}
               </button>
             ))}
@@ -1405,9 +1406,9 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
 
       {/* Selected Haryana District Hub Banner */}
       {selectedDistrict !== 'All' && activeDistrictInfo && (
-        <div className="bg-gradient-to-r from-[#071B3A] via-[#0757D5] to-[#00A6E8] text-white p-6 rounded-3xl shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="bg-gradient-to-r from-[#171923] via-[#7C3AED] to-[#6EE7B7] text-white p-6 rounded-3xl shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1">
-            <div className="flex items-center space-x-2 text-xs font-black uppercase tracking-wider text-amber-300">
+            <div className="flex items-center space-x-2 text-xs font-black uppercase tracking-wider text-emerald-300">
               <MapPin className="w-4 h-4" />
               <span>Haryana Hub Active • {selectedDistrict} District</span>
             </div>
@@ -1432,7 +1433,7 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
         </p>
         <button
           onClick={() => setShowAll(!showAll)}
-          className="text-xs font-black px-4 py-2 rounded-xl bg-white border border-blue-200 text-[#0757D5] hover:bg-blue-50 transition self-start">
+          className="text-xs font-black px-4 py-2 rounded-xl bg-white border border-blue-200 text-[#7C3AED] hover:bg-blue-50 transition self-start">
           {showAll ? 'Switch to Paginated View (12 / page)' : `Show All ${filteredProducts.length} TVs on One Page`}
         </button>
       </div>
@@ -1451,7 +1452,7 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
               setSortBy('default');
               setPage(1);
             }}
-            className="bg-[#0757D5] hover:bg-blue-700 text-white font-bold px-6 py-3 rounded-xl text-sm transition">
+            className="bg-[#7C3AED] hover:bg-blue-700 text-white font-bold px-6 py-3 rounded-xl text-sm transition">
             Reset All Catalog Filters
           </button>
         </div>
@@ -1470,8 +1471,8 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
 
             return (
               <div key={prod.id || idx} className="bg-white rounded-3xl overflow-hidden shadow-lg border border-blue-50 flex flex-col">
-                <div className="bg-gradient-to-r from-[#071B3A] to-[#0757D5] text-white px-4 py-2 flex items-center justify-between text-xs font-black">
-                  <span className="text-amber-300">{subPct}% SUBSIDY • {planMonths} MO</span>
+                <div className="bg-gradient-to-r from-[#171923] to-[#7C3AED] text-white px-4 py-2 flex items-center justify-between text-xs font-black">
+                  <span className="text-emerald-300">{subPct}% SUBSIDY • {planMonths} MO</span>
                   <span className="text-cyan-200">{prod.sku || prod.size}</span>
                 </div>
 
@@ -1483,11 +1484,11 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
                   <span className="absolute top-3 left-3 bg-emerald-600 text-white text-xs font-black px-3 py-1.5 rounded-xl shadow">
                     ₹{monthlyAmt.toLocaleString()}/mo
                   </span>
-                  <span className="absolute bottom-3 left-3 bg-[#071B3A] text-white text-xs font-bold px-3 py-1 rounded-lg">
+                  <span className="absolute bottom-3 left-3 bg-[#171923] text-white text-xs font-bold px-3 py-1 rounded-lg">
                     {prod.size}
                   </span>
                   {prod.extraBadge && (
-                    <span className="absolute bottom-3 right-3 bg-amber-400 text-[#071B3A] text-[10px] font-black px-2.5 py-1 rounded-lg shadow">
+                    <span className="absolute bottom-3 right-3 bg-emerald-300 text-[#171923] text-[10px] font-black px-2.5 py-1 rounded-lg shadow">
                       {prod.extraBadge}
                     </span>
                   )}
@@ -1495,16 +1496,16 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
 
                 <div className="p-6 flex flex-col flex-grow justify-between space-y-5">
                   <div className="space-y-3">
-                    <h3 className="text-lg font-black text-[#071B3A]">{prod.name}</h3>
+                    <h3 className="text-lg font-black text-[#171923]">{prod.name}</h3>
                     <div className="space-y-1.5 text-xs text-slate-600">
-                      <div className="flex items-center space-x-2"><Check className="w-4 h-4 text-[#0757D5]" /><span>{prod.resolution}</span></div>
-                      <div className="flex items-center space-x-2"><Check className="w-4 h-4 text-[#0757D5]" /><span>{prod.sound}</span></div>
-                      <div className="flex items-center space-x-2"><Check className="w-4 h-4 text-[#0757D5]" /><span>{prod.warranty || prod.connectivity}</span></div>
+                      <div className="flex items-center space-x-2"><Check className="w-4 h-4 text-[#7C3AED]" /><span>{prod.resolution}</span></div>
+                      <div className="flex items-center space-x-2"><Check className="w-4 h-4 text-[#7C3AED]" /><span>{prod.sound}</span></div>
+                      <div className="flex items-center space-x-2"><Check className="w-4 h-4 text-[#7C3AED]" /><span>{prod.warranty || prod.connectivity}</span></div>
                     </div>
 
                     {hubMeta ? (
                       <div className="bg-blue-50 border border-blue-200 rounded-2xl p-3 text-xs space-y-1">
-                        <div className="flex items-center justify-between font-black text-[#0757D5]">
+                        <div className="flex items-center justify-between font-black text-[#7C3AED]">
                           <span className="flex items-center space-x-1">
                             <MapPin className="w-3.5 h-3.5" />
                             <span>{selectedDistrict} Hub: In Stock ({hubMeta.stockCount} units)</span>
@@ -1514,14 +1515,14 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
                         <p className="text-emerald-700 font-bold">District Offer: {hubMeta.localOffer}</p>
                       </div>
                     ) : Array.isArray(prod.availableDistricts) && (
-                      <div className="text-[11px] font-bold text-[#0757D5] bg-blue-50/70 border border-blue-100 rounded-xl px-3 py-1.5 flex items-center space-x-1.5">
+                      <div className="text-[11px] font-bold text-[#7C3AED] bg-blue-50/70 border border-blue-100 rounded-xl px-3 py-1.5 flex items-center space-x-1.5">
                         <MapPin className="w-3.5 h-3.5 shrink-0" />
                         <span>Available across {prod.availableDistricts.length} Haryana Districts</span>
                       </div>
                     )}
 
                     <div className="flex items-baseline space-x-3 pt-1">
-                      <span className="text-3xl font-black text-[#0757D5]">₹{prod.price?.toLocaleString()}</span>
+                      <span className="text-3xl font-black text-[#7C3AED]">₹{prod.price?.toLocaleString()}</span>
                       <span className="text-sm text-slate-400 line-through">₹{prod.originalPrice?.toLocaleString()}</span>
                     </div>
 
@@ -1551,7 +1552,7 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
                       state: selectedDistrict !== 'All' ? 'Haryana' : undefined,
                       district: selectedDistrict !== 'All' ? selectedDistrict : undefined
                     })}
-                    className="w-full bg-[#0757D5] hover:bg-blue-700 text-white font-bold py-3.5 rounded-xl shadow transition flex items-center justify-center space-x-2">
+                    className="w-full bg-[#7C3AED] hover:bg-blue-700 text-white font-bold py-3.5 rounded-xl shadow transition flex items-center justify-center space-x-2">
                     <span>Apply ({subPct}% Subsidy • {planMonths} Mo)</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
@@ -1575,7 +1576,7 @@ function ProductsPage({ navigateTo, products }: { navigateTo: (r: PublicRoute, o
             <button
               key={pNum}
               onClick={() => setPage(pNum)}
-              className={`w-9 h-9 rounded-xl text-xs font-black transition ${currentPage === pNum ? 'bg-[#0757D5] text-white shadow' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'}`}>
+              className={`w-9 h-9 rounded-xl text-xs font-black transition ${currentPage === pNum ? 'bg-[#7C3AED] text-white shadow' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'}`}>
               {pNum}
             </button>
           ))}
@@ -1638,8 +1639,8 @@ function EligibilityPage({ navigateTo, products }: { navigateTo: (r: PublicRoute
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
       <div className="bg-white p-8 rounded-3xl shadow-md border border-blue-50">
-        <span className="text-xs font-bold uppercase tracking-wider text-[#0757D5]">50%–80% Monthly Subsidy Calculator (8 to 12 Months)</span>
-        <h1 className="text-3xl font-black text-[#071B3A] mt-1">Check Eligibility & Calculate Monthly Subsidy</h1>
+        <span className="text-xs font-bold uppercase tracking-wider text-[#7C3AED]">50%–80% Monthly Subsidy Calculator (8 to 12 Months)</span>
+        <h1 className="text-3xl font-black text-[#171923] mt-1">Check Eligibility & Calculate Monthly Subsidy</h1>
         <p className="text-slate-600 text-sm mt-1">
           Select any TV size (24" to 85"), pick 50% to 80% subsidy, choose an 8 to 12 month payout duration, and add old TV exchange bonus.
         </p>
@@ -1650,14 +1651,14 @@ function EligibilityPage({ navigateTo, products }: { navigateTo: (r: PublicRoute
           <form onSubmit={handleCheck} className="space-y-6">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-bold text-[#071B3A] mb-2">LED TV Screen Size</label>
+                <label className="block text-sm font-bold text-[#171923] mb-2">LED TV Screen Size</label>
                 <select
                   value={tvSize}
                   onChange={e => {
                     setTvSize(e.target.value);
                     setSelectedModelName('');
                   }}
-                  className="w-full p-3.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] font-semibold text-sm bg-slate-50">
+                  className="w-full p-3.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7C3AED] font-semibold text-sm bg-slate-50">
                   {ALL_TV_SIZES.filter(s => s !== 'All').map(size => (
                     <option key={size} value={size}>{size} LED / QLED / OLED</option>
                   ))}
@@ -1665,22 +1666,22 @@ function EligibilityPage({ navigateTo, products }: { navigateTo: (r: PublicRoute
               </div>
 
               <div>
-                <label className="block text-sm font-bold text-[#071B3A] mb-2">District (Maharashtra)</label>
+                <label className="block text-sm font-bold text-[#171923] mb-2">District (Maharashtra)</label>
                 <select
                   value={district}
                   onChange={e => setDistrict(e.target.value)}
-                  className="w-full p-3.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] font-semibold text-sm bg-slate-50">
+                  className="w-full p-3.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7C3AED] font-semibold text-sm bg-slate-50">
                   {MAHARASHTRA_DISTRICTS.map(d => <option key={d} value={d}>{d}</option>)}
                 </select>
               </div>
             </div>
 
             <div>
-              <label className="block text-sm font-bold text-[#071B3A] mb-2">Select LED TV Model ({sizeModels.length} Models in {tvSize})</label>
+              <label className="block text-sm font-bold text-[#171923] mb-2">Select LED TV Model ({sizeModels.length} Models in {tvSize})</label>
               <select
                 value={activeModel.name}
                 onChange={e => setSelectedModelName(e.target.value)}
-                className="w-full p-3.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] font-semibold text-sm bg-slate-50">
+                className="w-full p-3.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7C3AED] font-semibold text-sm bg-slate-50">
                 {sizeModels.map(p => (
                   <option key={p.id} value={p.name}>
                     {p.name} — ₹{p.price?.toLocaleString()} (Up to {p.subsidyPercent}% Subsidy)
@@ -1690,14 +1691,14 @@ function EligibilityPage({ navigateTo, products }: { navigateTo: (r: PublicRoute
             </div>
 
             <div>
-              <label className="block text-sm font-bold text-[#071B3A] mb-2">Choose Subsidy Percentage (50% to 80%)</label>
+              <label className="block text-sm font-bold text-[#171923] mb-2">Choose Subsidy Percentage (50% to 80%)</label>
               <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
                 {SUBSIDY_PERCENT_OPTIONS.map(pct => (
                   <button
                     type="button"
                     key={pct}
                     onClick={() => setSubsidyPercent(pct)}
-                    className={`py-2.5 rounded-xl text-xs font-black transition ${subsidyPercent === pct ? 'bg-[#0757D5] text-white shadow' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>
+                    className={`py-2.5 rounded-xl text-xs font-black transition ${subsidyPercent === pct ? 'bg-[#7C3AED] text-white shadow' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>
                     {pct}%
                   </button>
                 ))}
@@ -1705,7 +1706,7 @@ function EligibilityPage({ navigateTo, products }: { navigateTo: (r: PublicRoute
             </div>
 
             <div>
-              <label className="block text-sm font-bold text-[#071B3A] mb-2">Select Monthly Payout Duration (8 to 12 Months)</label>
+              <label className="block text-sm font-bold text-[#171923] mb-2">Select Monthly Payout Duration (8 to 12 Months)</label>
               <div className="grid grid-cols-5 gap-2">
                 {MONTHLY_PLAN_OPTIONS.map(m => (
                   <button
@@ -1724,7 +1725,7 @@ function EligibilityPage({ navigateTo, products }: { navigateTo: (r: PublicRoute
                 type="checkbox"
                 checked={includeExchange}
                 onChange={e => setIncludeExchange(e.target.checked)}
-                className="w-5 h-5 accent-[#0757D5]"
+                className="w-5 h-5 accent-[#7C3AED]"
               />
               <span className="text-sm font-bold text-amber-950">
                 Include Old TV Exchange Bonus (+₹{(activeModel.exchangeBonus || 4000).toLocaleString()})
@@ -1733,7 +1734,7 @@ function EligibilityPage({ navigateTo, products }: { navigateTo: (r: PublicRoute
 
             <button
               type="submit"
-              className="w-full bg-[#0757D5] hover:bg-blue-700 text-white font-black py-4 rounded-xl shadow-lg transition flex items-center justify-center space-x-2 text-lg">
+              className="w-full bg-[#7C3AED] hover:bg-blue-700 text-white font-black py-4 rounded-xl shadow-lg transition flex items-center justify-center space-x-2 text-lg">
               <span>Verify Eligibility & Monthly Payout</span>
               <ArrowRight className="w-5 h-5" />
             </button>
@@ -1741,23 +1742,23 @@ function EligibilityPage({ navigateTo, products }: { navigateTo: (r: PublicRoute
         </div>
 
         <div className="lg:col-span-5 flex flex-col justify-center">
-          <div className={`p-8 rounded-3xl shadow-xl space-y-5 ${result ? 'bg-gradient-to-br from-emerald-600 to-teal-700 text-white' : 'bg-gradient-to-br from-[#071B3A] to-[#0757D5] text-white'}`}>
+          <div className={`p-8 rounded-3xl shadow-xl space-y-5 ${result ? 'bg-gradient-to-br from-emerald-600 to-teal-700 text-white' : 'bg-gradient-to-br from-[#171923] to-[#7C3AED] text-white'}`}>
             <div className="flex items-center justify-between">
               <span className="bg-white/20 px-3 py-1 rounded-lg text-xs font-black uppercase">
                 {result ? 'Eligible & Verified' : 'Live Subsidy Preview'}
               </span>
-              <CheckCircle2 className="w-7 h-7 text-amber-300" />
+              <CheckCircle2 className="w-7 h-7 text-emerald-300" />
             </div>
 
             <div>
               <div className="text-xs text-white/80 font-semibold">Monthly Subsidy Payout ({subsidyMonths} Months)</div>
-              <div className="text-4xl font-black text-amber-300 mt-1">₹{monthlyPayout.toLocaleString()}/month</div>
+              <div className="text-4xl font-black text-emerald-300 mt-1">₹{monthlyPayout.toLocaleString()}/month</div>
             </div>
 
             <div className="space-y-2.5 pt-4 border-t border-white/20 text-sm">
               <div className="flex justify-between"><span>Selected Model:</span><span className="font-bold text-right max-w-[200px] truncate">{activeModel.name}</span></div>
               <div className="flex justify-between"><span>TV Offer Price:</span><span className="font-bold">₹{tvPrice.toLocaleString()}</span></div>
-              <div className="flex justify-between"><span>Subsidy Rate:</span><span className="font-bold text-amber-300">{subsidyPercent}% Up To Subsidy</span></div>
+              <div className="flex justify-between"><span>Subsidy Rate:</span><span className="font-bold text-emerald-300">{subsidyPercent}% Up To Subsidy</span></div>
               <div className="flex justify-between"><span>Total Subsidy ({subsidyMonths} Mo):</span><span className="font-bold">₹{totalSubsidy.toLocaleString()}</span></div>
               <div className="flex justify-between"><span>Exchange + Cashback:</span><span className="font-bold">₹{(exchangeBonus + cashback).toLocaleString()}</span></div>
               <div className="flex justify-between pt-2 border-t border-white/20 text-base font-black">
@@ -1778,7 +1779,7 @@ function EligibilityPage({ navigateTo, products }: { navigateTo: (r: PublicRoute
                 state: 'Maharashtra',
                 district
               })}
-              className="w-full bg-amber-400 hover:bg-amber-300 text-[#071B3A] font-black py-4 rounded-xl shadow transition text-center">
+              className="w-full bg-emerald-300 hover:bg-emerald-200 text-[#171923] font-black py-4 rounded-xl shadow transition text-center">
               Continue to Apply With This Plan
             </button>
           </div>
@@ -1890,7 +1891,10 @@ function ApplyPage({
     try {
       const res = await fetch('/api/applications', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(firebaseUser ? { Authorization: `Bearer ${await firebaseUser.getIdToken()}` } : {})
+        },
         body: JSON.stringify({
           ...formData,
           tvPrice: activePrice,
@@ -1941,9 +1945,9 @@ function ApplyPage({
     <meta charset="utf-8" />
     <title>Sainex LED TV Subsidy Receipt - ${esc(submittedApp.id)}</title>
     <style>
-      body { font-family: sans-serif; padding: 40px; color: #071B3A; background: #f8fafc; }
-      .header { text-align: center; border-bottom: 2px solid #0757D5; padding-bottom: 20px; margin-bottom: 30px; }
-      .brand { font-size: 14px; font-weight: bold; color: #0757D5; text-transform: uppercase; }
+      body { font-family: sans-serif; padding: 40px; color: #171923; background: #f8fafc; }
+      .header { text-align: center; border-bottom: 2px solid #7C3AED; padding-bottom: 20px; margin-bottom: 30px; }
+      .brand { font-size: 14px; font-weight: bold; color: #7C3AED; text-transform: uppercase; }
       .title { font-size: 24px; font-weight: 900; margin-top: 5px; }
       .receipt-card { background: #fff; border: 1px solid #cbd5e1; border-radius: 12px; padding: 24px; max-width: 600px; margin: 0 auto; }
       .row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
@@ -1958,7 +1962,7 @@ function ApplyPage({
       <div class="title">Official Subsidy Application Receipt</div>
     </div>
     <div class="receipt-card">
-      <div class="row"><span class="label">Application ID:</span><span class="value" style="color: #0757D5;">${esc(submittedApp.id)}</span></div>
+      <div class="row"><span class="label">Application ID:</span><span class="value" style="color: #7C3AED;">${esc(submittedApp.id)}</span></div>
       <div class="row"><span class="label">Applicant Name:</span><span class="value">${esc(submittedApp.fullName)}</span></div>
       <div class="row"><span class="label">Mobile Number:</span><span class="value">${esc(submittedApp.mobile)}</span></div>
       <div class="row"><span class="label">Email Address:</span><span class="value">${esc(submittedApp.email)}</span></div>
@@ -1966,7 +1970,7 @@ function ApplyPage({
       <div class="row"><span class="label">Selected LED TV Model:</span><span class="value">${esc(submittedApp.tvModel)}</span></div>
       <div class="row"><span class="label">Subsidy Plan:</span><span class="value">${esc(submittedApp.subsidyPercent)}% Subsidy (${esc(submittedApp.subsidyMonths)} Months Plan)</span></div>
       <div class="row"><span class="label">Monthly Subsidy Payout:</span><span class="value" style="color: #047857;">₹${(Number(submittedApp.monthlySubsidyAmount) || 0).toLocaleString()} / month</span></div>
-      <div class="row"><span class="label">Total Subsidy Benefit:</span><span class="value" style="color: #0757D5;">₹${(Number(submittedApp.totalSubsidyAmount) || 0).toLocaleString()}</span></div>
+      <div class="row"><span class="label">Total Subsidy Benefit:</span><span class="value" style="color: #7C3AED;">₹${(Number(submittedApp.totalSubsidyAmount) || 0).toLocaleString()}</span></div>
       <div class="row"><span class="label">Old TV Exchange:</span><span class="value">${esc(submittedApp.exchangeIncluded || 'No')}</span></div>
       <div class="row"><span class="label">Submission Status:</span><span class="value">${esc(getPublicStatus(submittedApp.status))}</span></div>
       <div class="row"><span class="label">Submission Date:</span><span class="value">${esc(submittedApp.date || new Date().toLocaleDateString('en-GB'))}</span></div>
@@ -1992,21 +1996,21 @@ function ApplyPage({
         <div className="w-20 h-20 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-lg">
           <CheckCircle2 className="w-12 h-12" />
         </div>
-        <h1 className="text-4xl font-black text-[#071B3A]">Application Submitted Successfully!</h1>
+        <h1 className="text-4xl font-black text-[#171923]">Application Submitted Successfully!</h1>
         <p className="text-slate-600">Your LED TV monthly subsidy application has been received and delivered instantly for verification.</p>
 
         <div className="bg-white p-8 rounded-3xl shadow-xl border border-blue-100 max-w-lg mx-auto text-left space-y-4">
           <div className="flex justify-between border-b pb-3">
             <span className="text-slate-500 font-semibold">Application ID:</span>
-            <span className="font-black text-[#0757D5] text-lg">{submittedApp.id}</span>
+            <span className="font-black text-[#7C3AED] text-lg">{submittedApp.id}</span>
           </div>
           <div className="flex justify-between border-b pb-3">
             <span className="text-slate-500 font-semibold">Applicant Name:</span>
-            <span className="font-bold text-[#071B3A]">{submittedApp.fullName}</span>
+            <span className="font-bold text-[#171923]">{submittedApp.fullName}</span>
           </div>
           <div className="flex justify-between border-b pb-3">
             <span className="text-slate-500 font-semibold">Selected TV Model:</span>
-            <span className="font-bold text-[#071B3A] text-right max-w-[230px]">{submittedApp.tvModel}</span>
+            <span className="font-bold text-[#171923] text-right max-w-[230px]">{submittedApp.tvModel}</span>
           </div>
           <div className="flex justify-between border-b pb-3">
             <span className="text-slate-500 font-semibold">Subsidy Plan:</span>
@@ -2016,7 +2020,7 @@ function ApplyPage({
           </div>
           <div className="flex justify-between border-b pb-3">
             <span className="text-slate-500 font-semibold">Monthly Credit:</span>
-            <span className="font-black text-[#0757D5]">
+            <span className="font-black text-[#7C3AED]">
               ₹{(submittedApp.monthlySubsidyAmount || 0).toLocaleString()}/mo (Total ₹{(submittedApp.totalSubsidyAmount || 0).toLocaleString()})
             </span>
           </div>
@@ -2037,20 +2041,20 @@ function ApplyPage({
           <button
             type="button"
             onClick={() => navigateTo('dashboard')}
-            className="bg-amber-400 hover:bg-amber-300 text-[#071B3A] font-black px-6 py-3.5 rounded-xl shadow transition flex items-center space-x-2">
+            className="bg-emerald-300 hover:bg-emerald-200 text-[#171923] font-black px-6 py-3.5 rounded-xl shadow transition flex items-center space-x-2">
             <Users className="w-5 h-5" />
             <span>Open User Dashboard & Refer a Friend</span>
           </button>
           <button
             type="button"
             onClick={() => navigateTo('track')}
-            className="bg-[#0757D5] text-white font-bold px-6 py-3.5 rounded-xl shadow hover:bg-blue-700 transition">
+            className="bg-[#7C3AED] text-white font-bold px-6 py-3.5 rounded-xl shadow hover:bg-blue-700 transition">
             Track Application Status
           </button>
           <button
             type="button"
             onClick={() => navigateTo('documents')}
-            className="bg-slate-100 text-[#0757D5] font-bold px-6 py-3.5 rounded-xl shadow hover:bg-slate-200 transition">
+            className="bg-slate-100 text-[#7C3AED] font-bold px-6 py-3.5 rounded-xl shadow hover:bg-slate-200 transition">
             Upload Documents
           </button>
           <button
@@ -2070,22 +2074,22 @@ function ApplyPage({
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
       <div className="bg-white p-8 rounded-3xl shadow-md border border-blue-50">
-        <span className="text-xs font-bold uppercase tracking-wider text-[#0757D5]">50% – 80% Monthly Subsidy Application</span>
-        <h1 className="text-3xl font-black text-[#071B3A] mt-1">Apply for LED TV Subsidy, Exchange & Discount</h1>
+        <span className="text-xs font-bold uppercase tracking-wider text-[#7C3AED]">50% – 80% Monthly Subsidy Application</span>
+        <h1 className="text-3xl font-black text-[#171923] mt-1">Apply for LED TV Subsidy, Exchange & Discount</h1>
         <p className="text-slate-600 text-sm mt-1">
           Choose any model from {products.length || 108}+ LED TVs (24" to 85"), select 50%–80% subsidy & 8–12 month payout duration.
         </p>
       </div>
 
       {/* Live Monthly Subsidy Summary Card */}
-      <div className="bg-gradient-to-r from-[#071B3A] to-[#0757D5] text-white p-6 rounded-3xl shadow-lg grid grid-cols-2 sm:grid-cols-4 gap-4">
+      <div className="bg-gradient-to-r from-[#171923] to-[#7C3AED] text-white p-6 rounded-3xl shadow-lg grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div>
           <span className="text-[11px] font-bold uppercase text-cyan-200">TV Offer Price</span>
           <div className="text-2xl font-black mt-0.5">₹{activePrice.toLocaleString()}</div>
         </div>
         <div>
-          <span className="text-[11px] font-bold uppercase text-amber-200">Subsidy Rate</span>
-          <div className="text-2xl font-black text-amber-300 mt-0.5">{formData.subsidyPercent}% Up To</div>
+          <span className="text-[11px] font-bold uppercase text-emerald-300">Subsidy Rate</span>
+          <div className="text-2xl font-black text-emerald-300 mt-0.5">{formData.subsidyPercent}% Up To</div>
         </div>
         <div>
           <span className="text-[11px] font-bold uppercase text-emerald-200">Monthly Payout ({formData.subsidyMonths} Mo)</span>
@@ -2107,44 +2111,44 @@ function ApplyPage({
         <form onSubmit={handleSubmit} className="space-y-8">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
-              <label className="block text-sm font-bold text-[#071B3A] mb-2">Full Name *</label>
+              <label className="block text-sm font-bold text-[#171923] mb-2">Full Name *</label>
               <input
                 type="text"
                 required
                 placeholder="Enter your full name"
                 value={formData.fullName}
                 onChange={e => setFormData({ ...formData, fullName: e.target.value })}
-                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold"
+                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7C3AED] text-sm font-semibold"
               />
             </div>
             <div>
-              <label className="block text-sm font-bold text-[#071B3A] mb-2">Mobile Number *</label>
+              <label className="block text-sm font-bold text-[#171923] mb-2">Mobile Number *</label>
               <input
                 type="tel"
                 required
                 placeholder="Enter 10-digit mobile number"
                 value={formData.mobile}
                 onChange={e => setFormData({ ...formData, mobile: e.target.value })}
-                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold"
+                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7C3AED] text-sm font-semibold"
               />
             </div>
             <div>
-              <label className="block text-sm font-bold text-[#071B3A] mb-2">Email Address *</label>
+              <label className="block text-sm font-bold text-[#171923] mb-2">Email Address *</label>
               <input
                 type="email"
                 required
                 placeholder="Enter email address"
                 value={formData.email}
                 onChange={e => setFormData({ ...formData, email: e.target.value })}
-                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold"
+                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7C3AED] text-sm font-semibold"
               />
             </div>
             <div>
-              <label className="block text-sm font-bold text-[#071B3A] mb-2">Benefit Category *</label>
+              <label className="block text-sm font-bold text-[#171923] mb-2">Benefit Category *</label>
               <select
                 value={formData.applicationType}
                 onChange={e => setFormData({ ...formData, applicationType: e.target.value })}
-                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold bg-slate-50">
+                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7C3AED] text-sm font-semibold bg-slate-50">
                 <option value="50%-80% Monthly Subsidy">50%–80% Monthly Subsidy</option>
                 <option value="50%-80% Monthly Subsidy + Cashback">Monthly Subsidy + Instant Cashback</option>
                 <option value="Exchange Bonus + 80% Subsidy">Old TV Exchange Bonus + Subsidy</option>
@@ -2192,20 +2196,20 @@ function ApplyPage({
           </div>
 
           <div>
-            <label className="block text-sm font-bold text-[#071B3A] mb-2">Complete Address *</label>
+            <label className="block text-sm font-bold text-[#171923] mb-2">Complete Address *</label>
             <textarea
               required
               rows={3}
               placeholder="House/Plot No, Street, Locality, Landmark"
               value={formData.address}
               onChange={e => setFormData({ ...formData, address: e.target.value })}
-              className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold"
+              className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7C3AED] text-sm font-semibold"
             ></textarea>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div>
-              <label className="block text-sm font-bold text-[#071B3A] mb-2">State *</label>
+              <label className="block text-sm font-bold text-[#171923] mb-2">State *</label>
               <select
                 value={formData.state}
                 onChange={e => {
@@ -2216,31 +2220,31 @@ function ApplyPage({
                     district: nextState === 'Haryana' ? HARYANA_DISTRICTS[0] : MAHARASHTRA_DISTRICTS[0]
                   });
                 }}
-                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold bg-slate-50">
+                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7C3AED] text-sm font-semibold bg-slate-50">
                 <option value="Maharashtra">Maharashtra</option>
                 <option value="Haryana">Haryana</option>
               </select>
             </div>
             <div>
-              <label className="block text-sm font-bold text-[#071B3A] mb-2">District *</label>
+              <label className="block text-sm font-bold text-[#171923] mb-2">District *</label>
               <select
                 value={formData.district}
                 onChange={e => setFormData({ ...formData, district: e.target.value })}
-                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold bg-slate-50">
+                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7C3AED] text-sm font-semibold bg-slate-50">
                 {(formData.state === 'Haryana' ? HARYANA_DISTRICTS : MAHARASHTRA_DISTRICTS).map(d => (
                   <option key={d} value={d}>{d}</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="block text-sm font-bold text-[#071B3A] mb-2">PIN Code *</label>
+              <label className="block text-sm font-bold text-[#171923] mb-2">PIN Code *</label>
               <input
                 type="text"
                 required
                 placeholder="6-digit PIN"
                 value={formData.pincode}
                 onChange={e => setFormData({ ...formData, pincode: e.target.value })}
-                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold"
+                className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7C3AED] text-sm font-semibold"
               />
             </div>
           </div>
@@ -2253,7 +2257,7 @@ function ApplyPage({
                   type="button"
                   key={sz}
                   onClick={() => setSizeFilter(sz)}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold ${sizeFilter === sz ? 'bg-[#0757D5] text-white' : 'bg-slate-100 text-slate-700'}`}>
+                  className={`px-3 py-1 rounded-lg text-xs font-bold ${sizeFilter === sz ? 'bg-[#7C3AED] text-white' : 'bg-slate-100 text-slate-700'}`}>
                   {sz}
                 </button>
               ))}
@@ -2261,11 +2265,11 @@ function ApplyPage({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div>
-                <label className="block text-sm font-bold text-[#071B3A] mb-2">Selected Offer *</label>
+                <label className="block text-sm font-bold text-[#171923] mb-2">Selected Offer *</label>
                 <select
                   value={formData.selectedItem}
                   onChange={e => setFormData({ ...formData, selectedItem: e.target.value })}
-                  className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold bg-slate-50">
+                  className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7C3AED] text-sm font-semibold bg-slate-50">
                   {offers.length > 0 ? (
                     offers.map(o => (
                       <option key={o.id} value={o.title}>{o.size ? `[${o.size}] ` : ''}{o.title}</option>
@@ -2276,13 +2280,13 @@ function ApplyPage({
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-bold text-[#071B3A] mb-2">
+                <label className="block text-sm font-bold text-[#171923] mb-2">
                   LED TV Model ({filteredModels.length} Models) *
                 </label>
                 <select
                   value={formData.tvModel}
                   onChange={e => setFormData({ ...formData, tvModel: e.target.value })}
-                  className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold bg-slate-50">
+                  className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7C3AED] text-sm font-semibold bg-slate-50">
                   {filteredModels.length > 0 ? (
                     filteredModels.map(p => (
                       <option key={p.id} value={p.name}>
@@ -2295,23 +2299,23 @@ function ApplyPage({
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-bold text-[#071B3A] mb-2">Purchase / Booking Date *</label>
+                <label className="block text-sm font-bold text-[#171923] mb-2">Purchase / Booking Date *</label>
                 <input
                   type="date"
                   required
                   value={formData.purchaseDate}
                   onChange={e => setFormData({ ...formData, purchaseDate: e.target.value })}
-                  className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold"
+                  className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7C3AED] text-sm font-semibold"
                 />
               </div>
               <div>
-                <label className="block text-sm font-bold text-[#071B3A] mb-2">Purchase Invoice Number *</label>
+                <label className="block text-sm font-bold text-[#171923] mb-2">Purchase Invoice Number *</label>
                 <input
                   type="text"
                   required
                   value={formData.purchaseInvoiceDetails}
                   onChange={e => setFormData({ ...formData, purchaseInvoiceDetails: e.target.value })}
-                  className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold"
+                  className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7C3AED] text-sm font-semibold"
                 />
               </div>
             </div>
@@ -2319,17 +2323,17 @@ function ApplyPage({
 
           {/* Attach Supporting Documents */}
           <div className="bg-blue-50/60 border border-blue-100 rounded-2xl p-6 space-y-4">
-            <h3 className="font-bold text-[#071B3A] text-sm flex items-center space-x-2">
-              <FileText className="w-4 h-4 text-[#0757D5]" />
+            <h3 className="font-bold text-[#171923] text-sm flex items-center space-x-2">
+              <FileText className="w-4 h-4 text-[#7C3AED]" />
               <span>Attach Documents (Optional — JPG, PNG, PDF up to 5MB)</span>
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {['Purchase Invoice', 'Address Proof', 'ID / Exchange Proof'].map(docType => {
                 const attached = attachedDocs.find(d => d.type === docType);
                 return (
-                  <div key={docType} className="bg-white border border-slate-200 rounded-xl p-4 hover:border-[#0757D5] transition space-y-2">
+                  <div key={docType} className="bg-white border border-slate-200 rounded-xl p-4 hover:border-[#7C3AED] transition space-y-2">
                     <label className="cursor-pointer block">
-                      <span className="block text-xs font-bold text-[#071B3A] mb-1">{docType}</span>
+                      <span className="block text-xs font-bold text-[#171923] mb-1">{docType}</span>
                       <span className="text-xs text-slate-500 block truncate">
                         {attached ? `Attached: ${attached.name} (${attached.size})` : 'Click to choose file'}
                       </span>
@@ -2373,14 +2377,14 @@ function ApplyPage({
               placeholder="e.g. SNX-REF-123456"
               value={formData.referralCode}
               onChange={e => setFormData({ ...formData, referralCode: e.target.value.toUpperCase() })}
-              className="sm:w-60 p-3.5 rounded-xl border border-amber-300 bg-white text-sm font-black uppercase text-[#071B3A] focus:outline-none focus:border-[#0757D5]"
+              className="sm:w-60 p-3.5 rounded-xl border border-amber-300 bg-white text-sm font-black uppercase text-[#171923] focus:outline-none focus:border-[#7C3AED]"
             />
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-[#0757D5] hover:bg-blue-700 text-white font-black py-5 rounded-2xl shadow-xl text-lg transition flex items-center justify-center space-x-3">
+            className="w-full bg-[#7C3AED] hover:bg-blue-700 text-white font-black py-5 rounded-2xl shadow-xl text-lg transition flex items-center justify-center space-x-3">
             {loading
               ? <RefreshCw className="w-6 h-6 animate-spin" />
               : <span>Submit Application ({formData.subsidyPercent}% Subsidy • ₹{estimatedMonthlySubsidy.toLocaleString()}/mo × {formData.subsidyMonths} Mo)</span>}
@@ -2394,11 +2398,18 @@ function ApplyPage({
 // ----------------------------------------------------------------------
 // DOCUMENTS REQUIRED & UPLOAD PAGE
 // ----------------------------------------------------------------------
-function DocumentsPage({ navigateTo }: { navigateTo: (r: PublicRoute, opts?: ApplyNavigationOptions) => void }) {
+function DocumentsPage({
+  navigateTo,
+  firebaseUser
+}: {
+  navigateTo: (r: PublicRoute, opts?: ApplyNavigationOptions) => void;
+  firebaseUser: FirebaseUser | null;
+}) {
   const [applicationId, setApplicationId] = useState('');
   const [selectedFiles, setSelectedFiles] = useState<Array<{ name: string; type: string; size: string; mimeType?: string; contentBase64?: string }>>([]);
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [signInRequired, setSignInRequired] = useState(false);
 
   const handleFileSelect = (files: FileList | null) => {
     if (!files) return;
@@ -2447,6 +2458,7 @@ function DocumentsPage({ navigateTo }: { navigateTo: (r: PublicRoute, opts?: App
     e.preventDefault();
     setStatusMsg('');
     setErrorMsg('');
+    setSignInRequired(false);
     if (!applicationId.trim() || selectedFiles.length === 0) {
       setErrorMsg('Please enter your Application ID and select at least one file.');
       return;
@@ -2454,11 +2466,15 @@ function DocumentsPage({ navigateTo }: { navigateTo: (r: PublicRoute, opts?: App
     try {
       const res = await fetch(`/api/applications/${encodeURIComponent(applicationId.trim())}/documents`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(firebaseUser ? { Authorization: `Bearer ${await firebaseUser.getIdToken()}` } : {})
+        },
         body: JSON.stringify({ documents: selectedFiles })
       });
       const data = await res.json();
       if (!res.ok) {
+        setSignInRequired(res.status === 401);
         setErrorMsg(data.error || 'Could not attach documents.');
         return;
       }
@@ -2511,8 +2527,8 @@ function DocumentsPage({ navigateTo }: { navigateTo: (r: PublicRoute, opts?: App
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-12">
       {/* Header */}
       <div className="bg-white p-8 rounded-3xl shadow-md border border-blue-50 space-y-2">
-        <span className="text-xs font-bold uppercase tracking-wider text-[#0757D5]">Checklist & Document Verification</span>
-        <h1 className="text-3xl font-black text-[#071B3A]">Documents Required Before Application</h1>
+        <span className="text-xs font-bold uppercase tracking-wider text-[#7C3AED]">Checklist & Document Verification</span>
+        <h1 className="text-3xl font-black text-[#171923]">Documents Required Before Application</h1>
         <p className="text-slate-600 text-sm leading-relaxed">
           Review this clear, icon-based checklist of required documents before starting your 50%–80% monthly subsidy application. Securely upload files below using your Application ID.
         </p>
@@ -2521,10 +2537,10 @@ function DocumentsPage({ navigateTo }: { navigateTo: (r: PublicRoute, opts?: App
       {/* Dedicated Icon-Based Checklist Section */}
       <div className="space-y-6">
         <div className="flex items-center justify-between">
-          <h2 className="text-2xl font-black text-[#071B3A]">Official Document Checklist</h2>
+          <h2 className="text-2xl font-black text-[#171923]">Official Document Checklist</h2>
           <button
             onClick={() => navigateTo('apply')}
-            className="bg-[#0757D5] hover:bg-blue-700 text-white text-xs font-bold px-5 py-2.5 rounded-xl shadow transition flex items-center space-x-1.5">
+            className="bg-[#7C3AED] hover:bg-blue-700 text-white text-xs font-bold px-5 py-2.5 rounded-xl shadow transition flex items-center space-x-1.5">
             <span>Start Subsidy Application</span>
             <ArrowRight className="w-4 h-4" />
           </button>
@@ -2537,20 +2553,20 @@ function DocumentsPage({ navigateTo }: { navigateTo: (r: PublicRoute, opts?: App
               <div key={idx} className="bg-white p-7 rounded-3xl shadow-lg border border-blue-50 hover:border-blue-200 transition space-y-4 flex flex-col justify-between">
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <div className="w-12 h-12 rounded-2xl bg-blue-50 text-[#0757D5] flex items-center justify-center shadow-inner">
+                    <div className="w-12 h-12 rounded-2xl bg-blue-50 text-[#7C3AED] flex items-center justify-center shadow-inner">
                       <IconComponent className="w-6 h-6" />
                     </div>
                     <span className={`text-xs font-black px-3 py-1 rounded-xl ${doc.badge.includes('Mandatory') ? 'bg-amber-100 text-amber-900' : 'bg-blue-100 text-blue-900'}`}>
                       {doc.badge}
                     </span>
                   </div>
-                  <h3 className="text-lg font-black text-[#071B3A]">{doc.title}</h3>
+                  <h3 className="text-lg font-black text-[#171923]">{doc.title}</h3>
                   <p className="text-slate-600 text-sm leading-relaxed">{doc.desc}</p>
                 </div>
 
                 <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-slate-500">
                   <span>Accepted Formats:</span>
-                  <span className="text-[#0757D5] font-bold">{doc.formats}</span>
+                  <span className="text-[#7C3AED] font-bold">{doc.formats}</span>
                 </div>
               </div>
             );
@@ -2561,30 +2577,30 @@ function DocumentsPage({ navigateTo }: { navigateTo: (r: PublicRoute, opts?: App
       {/* Document Upload Form */}
       <div className="bg-white p-8 lg:p-12 rounded-3xl shadow-xl border border-blue-100 space-y-8">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-[#0757D5]">Secure Upload Portal</span>
-          <h2 className="text-2xl font-black text-[#071B3A] mt-1">Upload Documents With Application ID</h2>
+          <span className="text-xs font-bold uppercase tracking-wider text-[#7C3AED]">Secure Upload Portal</span>
+          <h2 className="text-2xl font-black text-[#171923] mt-1">Upload Documents With Application ID</h2>
           <p className="text-slate-600 text-sm mt-1">Already applied? Enter your Application ID and attach your documents below.</p>
         </div>
 
         <form onSubmit={handleUploadSubmit} className="space-y-6">
           <div>
-            <label className="block text-sm font-bold text-[#071B3A] mb-2">Your Application ID *</label>
+            <label className="block text-sm font-bold text-[#171923] mb-2">Your Application ID *</label>
             <input
               type="text"
               required
               placeholder="e.g. SNX-2026-XXXX"
               value={applicationId}
               onChange={e => setApplicationId(e.target.value)}
-              className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] font-bold text-sm"
+              className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7C3AED] font-bold text-sm"
             />
           </div>
 
           <label className="border-2 border-dashed border-blue-300 bg-blue-50/50 rounded-3xl p-12 text-center space-y-4 block cursor-pointer hover:bg-blue-50 transition">
-            <div className="w-16 h-16 rounded-2xl bg-blue-100 text-[#0757D5] flex items-center justify-center mx-auto">
+            <div className="w-16 h-16 rounded-2xl bg-blue-100 text-[#7C3AED] flex items-center justify-center mx-auto">
               <Upload className="w-8 h-8" />
             </div>
             <div>
-              <h3 className="text-xl font-bold text-[#071B3A]">Click to choose files</h3>
+              <h3 className="text-xl font-bold text-[#171923]">Click to choose files</h3>
               <p className="text-slate-500 text-sm mt-1">Supported: JPG, PNG, PDF (Max 5MB each)</p>
             </div>
             <input
@@ -2601,7 +2617,7 @@ function DocumentsPage({ navigateTo }: { navigateTo: (r: PublicRoute, opts?: App
 
           {selectedFiles.length > 0 && (
             <div className="bg-blue-50 border border-blue-200 p-4 rounded-2xl space-y-2 text-sm">
-              <span className="font-bold text-[#071B3A] block">Selected Files:</span>
+              <span className="font-bold text-[#171923] block">Selected Files:</span>
               {selectedFiles.map((f, idx) => (
                 <div key={idx} className="flex items-center justify-between text-xs font-semibold text-slate-700 gap-2">
                   <span className="truncate">{f.name} ({f.size})</span>
@@ -2626,19 +2642,27 @@ function DocumentsPage({ navigateTo }: { navigateTo: (r: PublicRoute, opts?: App
           {errorMsg && (
             <div className="bg-red-50 border border-red-200 p-4 rounded-2xl text-red-700 font-semibold text-sm">
               {errorMsg}
+              {signInRequired && (
+                <button
+                  type="button"
+                  onClick={() => navigateTo('dashboard')}
+                  className="ml-2 underline font-black">
+                  Sign in
+                </button>
+              )}
             </div>
           )}
 
           <div className="flex flex-col sm:flex-row gap-4">
             <button
               type="submit"
-              className="flex-grow bg-[#0757D5] hover:bg-blue-700 text-white font-black py-4 rounded-xl shadow-lg transition">
+              className="flex-grow bg-[#7C3AED] hover:bg-blue-700 text-white font-black py-4 rounded-xl shadow-lg transition">
               Upload & Attach Documents
             </button>
             <button
               type="button"
               onClick={() => navigateTo('track')}
-              className="bg-slate-100 hover:bg-slate-200 text-[#0757D5] font-bold px-8 py-4 rounded-xl transition">
+              className="bg-slate-100 hover:bg-slate-200 text-[#7C3AED] font-bold px-8 py-4 rounded-xl transition">
               Track Application
             </button>
           </div>
@@ -2654,14 +2678,17 @@ function DocumentsPage({ navigateTo }: { navigateTo: (r: PublicRoute, opts?: App
 function TrackPage({
   initialTrackId,
   navigateTo,
+  customerSession,
   onOpenDashboard
 }: {
   initialTrackId?: string;
   navigateTo?: (r: PublicRoute) => void;
+  customerSession: { token: string } | null;
   onOpenDashboard?: (appId: string) => void;
 }) {
   const [searchId, setSearchId] = useState(initialTrackId || '');
   const [errorMsg, setErrorMsg] = useState('');
+  const [signInRequired, setSignInRequired] = useState(false);
   const [appResult, setAppResult] = useState<any>(null);
   const [whatsappSent, setWhatsappSent] = useState(false);
 
@@ -2669,15 +2696,25 @@ function TrackPage({
     const clean = idToFetch.trim();
     if (!clean) return;
     setErrorMsg('');
+    setSignInRequired(false);
     setAppResult(null);
     setWhatsappSent(false);
     try {
-      const res = await fetch(`/api/applications/${encodeURIComponent(clean)}`);
+      const res = await fetch(`/api/applications/${encodeURIComponent(clean)}`, {
+        headers: customerSession?.token
+          ? { Authorization: `Bearer ${customerSession.token}` }
+          : undefined
+      });
       if (res.ok) {
         const data = await res.json();
         setAppResult(data);
       } else {
-        setErrorMsg('Application ID not found. Please verify your Application ID and try again.');
+        if (res.status === 401) {
+          setSignInRequired(true);
+          setErrorMsg('Sign in with your verified customer account to view this application.');
+        } else {
+          setErrorMsg('Application not found. Please verify your Application ID and account.');
+        }
       }
     } catch {
       setErrorMsg('Unable to check status right now.');
@@ -2689,7 +2726,7 @@ function TrackPage({
       setSearchId(initialTrackId);
       lookupApplication(initialTrackId);
     }
-  }, [initialTrackId]);
+  }, [initialTrackId, customerSession?.token]);
 
   const handleTrack = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -2699,7 +2736,7 @@ function TrackPage({
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
       <div className="bg-white p-8 rounded-3xl shadow-md border border-blue-50">
-        <h1 className="text-3xl font-black text-[#071B3A]">Track Your Application</h1>
+        <h1 className="text-3xl font-black text-[#171923]">Track Your Application</h1>
         <p className="text-slate-600 text-sm mt-1">Check live verification status and your 50%–80% monthly subsidy schedule (8–12 months).</p>
       </div>
 
@@ -2713,12 +2750,12 @@ function TrackPage({
               placeholder="Enter your Application ID"
               value={searchId}
               onChange={e => setSearchId(e.target.value)}
-              className="w-full pl-12 pr-4 py-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] font-bold text-sm"
+              className="w-full pl-12 pr-4 py-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7C3AED] font-bold text-sm"
             />
           </div>
           <button
             type="submit"
-            className="bg-[#0757D5] hover:bg-blue-700 text-white font-bold px-8 py-4 rounded-xl shadow transition">
+            className="bg-[#7C3AED] hover:bg-blue-700 text-white font-bold px-8 py-4 rounded-xl shadow transition">
             Track Status
           </button>
         </form>
@@ -2726,6 +2763,14 @@ function TrackPage({
         {errorMsg && (
           <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm font-semibold">
             {errorMsg}
+            {signInRequired && (
+              <button
+                type="button"
+                onClick={() => navigateTo?.('dashboard')}
+                className="ml-2 underline font-black">
+                Sign in
+              </button>
+            )}
           </div>
         )}
 
@@ -2734,11 +2779,11 @@ function TrackPage({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between bg-blue-50/60 p-6 rounded-2xl gap-4">
               <div>
                 <span className="text-xs font-bold text-slate-500 uppercase">Application ID</span>
-                <h3 className="text-2xl font-black text-[#0757D5]">{appResult.id}</h3>
+                <h3 className="text-2xl font-black text-[#7C3AED]">{appResult.id}</h3>
               </div>
               <div>
                 <span className="text-xs font-bold text-slate-500 uppercase">Applicant Name</span>
-                <p className="font-bold text-[#071B3A]">{appResult.fullName}</p>
+                <p className="font-bold text-[#171923]">{appResult.fullName}</p>
               </div>
               <div>
                 <span className="text-xs font-bold text-slate-500 uppercase">Current Status</span>
@@ -2796,13 +2841,13 @@ function TrackPage({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center space-x-3">
                     <div className={`w-10 h-10 rounded-full text-white flex items-center justify-center font-bold shrink-0 ${
-                      appResult.status === 'Approved' ? 'bg-[#0757D5]' : 'bg-red-600'
+                      appResult.status === 'Approved' ? 'bg-[#7C3AED]' : 'bg-red-600'
                     }`}>
                       <Mail className="w-5 h-5" />
                     </div>
                     <div>
                       <h4 className={`font-black text-base ${
-                        appResult.status === 'Approved' ? 'text-[#071B3A]' : 'text-red-950'
+                        appResult.status === 'Approved' ? 'text-[#171923]' : 'text-red-950'
                       }`}>
                         Automated Email Alert Dispatched ({appResult.status})
                       </h4>
@@ -2815,7 +2860,7 @@ function TrackPage({
                   </div>
                   <span className={`text-xs font-black px-3 py-1.5 rounded-full self-start sm:self-center ${
                     appResult.status === 'Approved'
-                      ? 'bg-cyan-200 text-[#071B3A]'
+                      ? 'bg-cyan-200 text-[#171923]'
                       : 'bg-red-200 text-red-900'
                   }`}>
                     ✓ Email Delivered
@@ -2830,7 +2875,7 @@ function TrackPage({
                       .map((notif: any) => (
                         <div key={notif.id} className="bg-white p-4 rounded-2xl border border-slate-200 text-xs space-y-1">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-black text-[#071B3A]">{notif.subject}</span>
+                            <span className="font-black text-[#171923]">{notif.subject}</span>
                             <span className="text-[11px] font-bold text-slate-500">
                               {new Date(notif.sentAt).toLocaleString()} • via {notif.deliveryType}
                             </span>
@@ -2885,7 +2930,7 @@ function TrackPage({
                   </div>
 
                   <div className="bg-white p-4 rounded-2xl border border-emerald-200 text-xs text-slate-700 font-mono space-y-1">
-                    <p className="font-bold text-[#071B3A]">💬 WhatsApp Message Preview:</p>
+                    <p className="font-bold text-[#171923]">💬 WhatsApp Message Preview:</p>
                     <p>{waText}</p>
                   </div>
 
@@ -2988,23 +3033,23 @@ function TrackPage({
 
             <div className="bg-slate-50 p-6 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h4 className="font-bold text-[#071B3A] text-sm mb-1">Admin Remarks</h4>
+                <h4 className="font-bold text-[#171923] text-sm mb-1">Admin Remarks</h4>
                 <p className="text-slate-600 text-sm">{appResult.adminRemarks}</p>
               </div>
               {navigateTo && (
                 <button
                   type="button"
                   onClick={() => navigateTo('documents')}
-                  className="bg-white border border-blue-200 hover:bg-blue-50 text-[#0757D5] font-bold px-4 py-2.5 rounded-xl text-xs transition shrink-0">
+                  className="bg-white border border-blue-200 hover:bg-blue-50 text-[#7C3AED] font-bold px-4 py-2.5 rounded-xl text-xs transition shrink-0">
                   Upload / Add Documents ({appResult.documentsCount || 0})
                 </button>
               )}
             </div>
 
             {onOpenDashboard && (
-              <div className="bg-gradient-to-r from-[#071B3A] to-[#0757D5] text-white p-6 rounded-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg">
+              <div className="bg-gradient-to-r from-[#171923] to-[#7C3AED] text-white p-6 rounded-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg">
                 <div className="space-y-1">
-                  <span className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center space-x-1.5">
+                  <span className="text-xs font-black uppercase tracking-wider text-emerald-300 flex items-center space-x-1.5">
                     <Users className="w-4 h-4" />
                     <span>Refer a Friend & Earn +500 Bonus Loyalty Points</span>
                   </span>
@@ -3014,7 +3059,7 @@ function TrackPage({
                 </div>
                 <button
                   onClick={() => onOpenDashboard(appResult.id)}
-                  className="bg-amber-400 hover:bg-amber-300 text-[#071B3A] font-black px-6 py-3.5 rounded-xl shadow transition shrink-0 flex items-center space-x-2 text-sm">
+                  className="bg-emerald-300 hover:bg-emerald-200 text-[#171923] font-black px-6 py-3.5 rounded-xl shadow transition shrink-0 flex items-center space-x-2 text-sm">
                   <Gift className="w-4 h-4" />
                   <span>Open User Dashboard</span>
                 </button>
@@ -3070,7 +3115,14 @@ function UserDashboardPage({
     setErrorMsg('');
     setActionMsg('');
     try {
-      const res = await fetch(`/api/loyalty/${encodeURIComponent(trimmed)}`);
+      if (!customerSession?.token) {
+        setProfile(null);
+        setErrorMsg('Sign in with your verified customer account to access your dashboard.');
+        return;
+      }
+      const res = await fetch(`/api/loyalty/${encodeURIComponent(trimmed)}`, {
+        headers: { Authorization: `Bearer ${customerSession.token}` }
+      });
       const data = await res.json();
       if (!res.ok) {
         setProfile(null);
@@ -3092,7 +3144,7 @@ function UserDashboardPage({
       setLookupInput(initialQuery);
       loadProfile(initialQuery);
     }
-  }, [initialQuery]);
+  }, [initialQuery, customerSession?.token]);
 
   useEffect(() => {
     if (!authReady || !customerSession?.token) {
@@ -3208,7 +3260,10 @@ function UserDashboardPage({
     try {
       const res = await fetch(`/api/loyalty/${encodeURIComponent(profile.id)}/referral`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(customerSession?.token ? { Authorization: `Bearer ${customerSession.token}` } : {})
+        },
         body: JSON.stringify({ regenerate })
       });
       const data = await res.json();
@@ -3235,7 +3290,10 @@ function UserDashboardPage({
     try {
       const res = await fetch(`/api/loyalty/${encodeURIComponent(profile.id)}/redeem`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(customerSession?.token ? { Authorization: `Bearer ${customerSession.token}` } : {})
+        },
         body: JSON.stringify({ code })
       });
       const data = await res.json();
@@ -3258,9 +3316,9 @@ function UserDashboardPage({
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
-      <div className="bg-gradient-to-r from-[#071B3A] via-[#0B2D66] to-[#0757D5] text-white p-8 rounded-3xl shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+      <div className="bg-gradient-to-r from-[#171923] via-[#30224A] to-[#7C3AED] text-white p-8 rounded-3xl shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="space-y-2">
-          <span className="bg-amber-400 text-[#071B3A] text-xs font-black px-3 py-1 rounded-full uppercase tracking-wider inline-flex items-center space-x-1.5">
+          <span className="bg-emerald-300 text-[#171923] text-xs font-black px-3 py-1 rounded-full uppercase tracking-wider inline-flex items-center space-x-1.5">
             <Award className="w-3.5 h-3.5" />
             <span>Applicant Rewards & Referral Hub</span>
           </span>
@@ -3283,12 +3341,12 @@ function UserDashboardPage({
             placeholder="Application ID, Mobile, or Email"
             value={lookupInput}
             onChange={e => setLookupInput(e.target.value)}
-            className="px-4 py-3.5 rounded-xl bg-white text-[#071B3A] text-sm font-bold focus:outline-none sm:w-64"
+            className="px-4 py-3.5 rounded-xl bg-white text-[#171923] text-sm font-bold focus:outline-none sm:w-64"
           />
           <button
             type="submit"
             disabled={loading}
-            className="bg-amber-400 hover:bg-amber-300 text-[#071B3A] font-black px-6 py-3.5 rounded-xl shadow transition flex items-center justify-center space-x-2 text-sm">
+            className="bg-emerald-300 hover:bg-emerald-200 text-[#171923] font-black px-6 py-3.5 rounded-xl shadow transition flex items-center justify-center space-x-2 text-sm">
             {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
             <span>Load Dashboard</span>
           </button>
@@ -3298,11 +3356,11 @@ function UserDashboardPage({
       {customerSession && (
         <div className="bg-white border border-blue-200 px-6 py-4 rounded-2xl shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-50 text-[#0757D5] flex items-center justify-center font-black">
+            <div className="w-10 h-10 rounded-xl bg-blue-50 text-[#7C3AED] flex items-center justify-center font-black">
               {(customerSession.user.fullName || customerSession.user.email)[0]?.toUpperCase()}
             </div>
             <div>
-              <div className="text-sm font-black text-[#071B3A]">
+              <div className="text-sm font-black text-[#171923]">
                 {customerSession.user.fullName || 'Sainex Customer'}
               </div>
               <div className="text-xs font-semibold text-slate-500">
@@ -3321,8 +3379,8 @@ function UserDashboardPage({
                 }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
                   profile?.id === appItem.id
-                    ? 'bg-[#0757D5] text-white border-[#0757D5]'
-                    : 'bg-slate-50 text-[#071B3A] border-slate-200 hover:bg-blue-50'
+                    ? 'bg-[#7C3AED] text-white border-[#7C3AED]'
+                    : 'bg-slate-50 text-[#171923] border-slate-200 hover:bg-blue-50'
                 }`}>
                 {appItem.id}
               </button>
@@ -3364,12 +3422,12 @@ function UserDashboardPage({
           {!customerSession && (
             <div className="bg-white p-8 rounded-3xl shadow-lg border border-blue-100 flex flex-col justify-between space-y-6">
               <div className="space-y-2">
-                <span className="inline-flex items-center space-x-1.5 bg-blue-50 text-[#0757D5] text-[11px] font-black px-3 py-1 rounded-full uppercase tracking-wider">
+                <span className="inline-flex items-center space-x-1.5 bg-blue-50 text-[#7C3AED] text-[11px] font-black px-3 py-1 rounded-full uppercase tracking-wider">
                   <ShieldCheck className="w-3.5 h-3.5" />
                   <span>Firebase Cloud Sync</span>
                 </span>
-                <h2 className="text-xl font-black text-[#071B3A] flex items-center space-x-2">
-                  <LogIn className="w-5 h-5 text-[#0757D5]" />
+                <h2 className="text-xl font-black text-[#171923] flex items-center space-x-2">
+                  <LogIn className="w-5 h-5 text-[#7C3AED]" />
                   <span>Customer Google Sign-In</span>
                 </h2>
                 <p className="text-sm text-slate-600 leading-relaxed">
@@ -3378,11 +3436,11 @@ function UserDashboardPage({
               </div>
 
               <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2 text-xs text-slate-600">
-                <div className="flex items-center space-x-2 font-bold text-[#071B3A]">
+                <div className="flex items-center space-x-2 font-bold text-[#171923]">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                   <span>Instant Firestore sync for submitted applications</span>
                 </div>
-                <div className="flex items-center space-x-2 font-bold text-[#071B3A]">
+                <div className="flex items-center space-x-2 font-bold text-[#171923]">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                   <span>Automatic linking by verified Google email address</span>
                 </div>
@@ -3392,7 +3450,7 @@ function UserDashboardPage({
                 type="button"
                 disabled={authLoading}
                 onClick={handleGoogleSignIn}
-                className="w-full bg-[#0757D5] hover:bg-blue-700 text-white font-bold py-3.5 px-5 rounded-xl shadow transition text-sm flex items-center justify-center space-x-2.5"
+                className="w-full bg-[#7C3AED] hover:bg-blue-700 text-white font-bold py-3.5 px-5 rounded-xl shadow transition text-sm flex items-center justify-center space-x-2.5"
               >
                 {authLoading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <LogIn className="w-4 h-4" />}
                 <span>{authLoading ? 'Connecting to Google...' : 'Continue with Google'}</span>
@@ -3401,11 +3459,11 @@ function UserDashboardPage({
           )}
 
           <div className={`bg-white p-8 sm:p-10 rounded-3xl shadow-lg border border-blue-100 text-center flex flex-col justify-center space-y-5 ${customerSession ? 'lg:col-span-2' : ''}`}>
-            <div className="w-16 h-16 rounded-2xl bg-blue-50 text-[#0757D5] flex items-center justify-center mx-auto">
+            <div className="w-16 h-16 rounded-2xl bg-blue-50 text-[#7C3AED] flex items-center justify-center mx-auto">
               <Users className="w-8 h-8" />
             </div>
             <div className="max-w-lg mx-auto space-y-2">
-              <h2 className="text-2xl font-black text-[#071B3A]">
+              <h2 className="text-2xl font-black text-[#171923]">
                 {customerSession ? 'No Subsidy Application Linked Yet' : 'Access Your Applicant Dashboard'}
               </h2>
               <p className="text-sm text-slate-600">
@@ -3417,7 +3475,7 @@ function UserDashboardPage({
             <div className="flex flex-wrap justify-center gap-3 pt-2">
               <button
                 onClick={() => navigateTo('apply')}
-                className="bg-[#0757D5] hover:bg-blue-700 text-white font-bold px-6 py-3 rounded-xl shadow transition text-sm">
+                className="bg-[#7C3AED] hover:bg-blue-700 text-white font-bold px-6 py-3 rounded-xl shadow transition text-sm">
                 New Application (Earn Instant Points)
               </button>
             </div>
@@ -3468,8 +3526,8 @@ function UserDashboardPage({
                 desc: 'VIP Savings Tier — Unlocks ₹1,500 OFF mega vouchers, priority delivery & bonus exchange perks.'
               },
               Platinum: {
-                badgeCls: 'bg-cyan-200 text-[#071B3A] border border-white',
-                cardAccent: 'from-[#071B3A] via-[#0757D5] to-cyan-600',
+                badgeCls: 'bg-cyan-200 text-[#171923] border border-white',
+                cardAccent: 'from-[#171923] via-[#7C3AED] to-cyan-600',
                 range: '3,500+ pts',
                 desc: 'Elite Factory Ambassador — Maximum rewards priority, VIP warranty support & mega vouchers.'
               }
@@ -3502,8 +3560,8 @@ function UserDashboardPage({
                         <span>{tierName}</span>
                       </span>
                     </div>
-                    <h3 className="text-xl font-black text-[#071B3A]">{profile.fullName}</h3>
-                    <p className="text-xs font-bold text-[#0757D5]">{profile.id} • {getPublicStatus(profile.status)}</p>
+                    <h3 className="text-xl font-black text-[#171923]">{profile.fullName}</h3>
+                    <p className="text-xs font-bold text-[#7C3AED]">{profile.id} • {getPublicStatus(profile.status)}</p>
                     <p className="text-xs text-slate-600">{profile.tvModel}</p>
                   </div>
 
@@ -3521,7 +3579,7 @@ function UserDashboardPage({
                     </p>
                   </div>
 
-                  <div className="bg-gradient-to-br from-amber-400 to-orange-500 text-[#071B3A] p-6 rounded-3xl shadow-md space-y-2">
+                  <div className="bg-gradient-to-br from-amber-400 to-orange-500 text-[#171923] p-6 rounded-3xl shadow-md space-y-2">
                     <span className="text-xs font-black uppercase tracking-wider">Referral Rewards Earned</span>
                     <div className="text-4xl font-black">+{profile.referralBonusPoints || 0} pts</div>
                     <p className="text-xs font-bold">
@@ -3544,7 +3602,7 @@ function UserDashboardPage({
                             <span>{tierName} Member ({activeMeta.range})</span>
                           </span>
                           {nextTierName && (
-                            <span className="text-xs font-bold text-[#0757D5]">
+                            <span className="text-xs font-bold text-[#7C3AED]">
                               {pointsToNext.toLocaleString()} pts to {nextTierName}
                             </span>
                           )}
@@ -3554,13 +3612,13 @@ function UserDashboardPage({
                     </div>
 
                     <div className="w-full lg:w-72 space-y-1.5 shrink-0">
-                      <div className="flex justify-between text-xs font-bold text-[#071B3A]">
+                      <div className="flex justify-between text-xs font-bold text-[#171923]">
                         <span>{tierName}</span>
                         <span>{nextTierName ? `${totalPts.toLocaleString()} / ${nextTierPts?.toLocaleString()} pts` : 'Max Tier Unlocked'}</span>
                       </div>
                       <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
                         <div
-                          className="h-full bg-gradient-to-r from-[#0757D5] to-emerald-500 rounded-full transition-all duration-500"
+                          className="h-full bg-gradient-to-r from-[#7C3AED] to-emerald-500 rounded-full transition-all duration-500"
                           style={{ width: `${progressPct}%` }}
                         />
                       </div>
@@ -3576,7 +3634,7 @@ function UserDashboardPage({
                           key={t.key}
                           className={`p-4 rounded-2xl border transition space-y-2 ${
                             isCurrent
-                              ? 'bg-blue-50/70 border-[#0757D5] ring-2 ring-blue-200 shadow-sm'
+                              ? 'bg-blue-50/70 border-[#7C3AED] ring-2 ring-blue-200 shadow-sm'
                               : 'bg-slate-50 border-slate-200'
                           }`}
                         >
@@ -3585,10 +3643,10 @@ function UserDashboardPage({
                               {t.key}
                             </span>
                             {isCurrent && (
-                              <span className="text-[10px] font-black uppercase text-[#0757D5]">Active Badge</span>
+                              <span className="text-[10px] font-black uppercase text-[#7C3AED]">Active Badge</span>
                             )}
                           </div>
-                          <div className="text-xs font-black text-[#071B3A]">{t.threshold}</div>
+                          <div className="text-xs font-black text-[#171923]">{t.threshold}</div>
                           <p className="text-xs text-slate-600 leading-relaxed">{t.summary}</p>
                         </div>
                       );
@@ -3603,11 +3661,11 @@ function UserDashboardPage({
           <div className="bg-white p-8 rounded-3xl shadow-xl border-2 border-blue-200 space-y-6">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-5">
               <div className="space-y-1">
-                <span className="bg-blue-100 text-[#0757D5] text-xs font-black px-3 py-1 rounded-full uppercase tracking-wider inline-flex items-center space-x-1.5">
+                <span className="bg-blue-100 text-[#7C3AED] text-xs font-black px-3 py-1 rounded-full uppercase tracking-wider inline-flex items-center space-x-1.5">
                   <Users className="w-3.5 h-3.5" />
                   <span>Refer a Friend Program</span>
                 </span>
-                <h2 className="text-2xl font-black text-[#071B3A] mt-2">
+                <h2 className="text-2xl font-black text-[#171923] mt-2">
                   Invite Friends & Earn +500 Bonus Loyalty Points Each
                 </h2>
                 <p className="text-sm text-slate-600 max-w-2xl">
@@ -3618,7 +3676,7 @@ function UserDashboardPage({
               <button
                 onClick={() => handleGenerateReferralLink(referralLinkGenerated)}
                 disabled={generatingLink}
-                className="bg-[#0757D5] hover:bg-blue-700 text-white font-black px-6 py-3.5 rounded-xl shadow-lg transition flex items-center justify-center space-x-2 shrink-0 text-sm">
+                className="bg-[#7C3AED] hover:bg-blue-700 text-white font-black px-6 py-3.5 rounded-xl shadow-lg transition flex items-center justify-center space-x-2 shrink-0 text-sm">
                 {generatingLink ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Link2 className="w-4 h-4" />}
                 <span>{referralLinkGenerated ? 'Generate New Unique Link' : 'Generate Unique Referral Link'}</span>
               </button>
@@ -3627,8 +3685,8 @@ function UserDashboardPage({
             {referralLinkGenerated && uniqueReferralUrl && (
               <div className="bg-blue-50/70 border border-blue-200 p-6 rounded-2xl space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <span className="text-xs font-black uppercase tracking-wider text-[#071B3A]">
-                    Your Unique Referral Code: <span className="text-[#0757D5] font-mono text-sm">{profile.referralCode}</span>
+                  <span className="text-xs font-black uppercase tracking-wider text-[#171923]">
+                    Your Unique Referral Code: <span className="text-[#7C3AED] font-mono text-sm">{profile.referralCode}</span>
                   </span>
                   <span className="text-xs font-bold text-emerald-700 bg-emerald-100 px-3 py-1 rounded-full w-fit">
                     Active • +500 Pts Per Friend
@@ -3641,7 +3699,7 @@ function UserDashboardPage({
                     readOnly
                     value={uniqueReferralUrl}
                     aria-label="Unique Referral Link"
-                    className="flex-grow px-4 py-3.5 rounded-xl border border-blue-200 bg-white font-mono text-xs sm:text-sm font-bold text-[#071B3A]"
+                    className="flex-grow px-4 py-3.5 rounded-xl border border-blue-200 bg-white font-mono text-xs sm:text-sm font-bold text-[#171923]"
                   />
                   <button
                     type="button"
@@ -3650,7 +3708,7 @@ function UserDashboardPage({
                       setCopiedLink(true);
                       setTimeout(() => setCopiedLink(false), 2500);
                     }}
-                    className="bg-[#071B3A] hover:bg-slate-800 text-white font-bold px-5 py-3.5 rounded-xl shadow transition flex items-center justify-center space-x-2 text-xs sm:text-sm shrink-0">
+                    className="bg-[#171923] hover:bg-slate-800 text-white font-bold px-5 py-3.5 rounded-xl shadow transition flex items-center justify-center space-x-2 text-xs sm:text-sm shrink-0">
                     {copiedLink ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
                     <span>{copiedLink ? 'Copied Link!' : 'Copy Referral Link'}</span>
                   </button>
@@ -3680,7 +3738,7 @@ function UserDashboardPage({
 
             {/* Referral Activity History */}
             <div className="space-y-3">
-              <h3 className="text-sm font-black uppercase tracking-wider text-[#071B3A]">
+              <h3 className="text-sm font-black uppercase tracking-wider text-[#171923]">
                 Referred Friends & Earned Bonus Points ({profile.referralsCount || 0})
               </h3>
               {Array.isArray(profile.referredFriends) && profile.referredFriends.length > 0 ? (
@@ -3688,7 +3746,7 @@ function UserDashboardPage({
                   {profile.referredFriends.map((rf: any, idx: number) => (
                     <div key={idx} className="bg-emerald-50 border border-emerald-200 p-4 rounded-2xl flex items-center justify-between text-xs">
                       <div>
-                        <span className="font-black text-[#071B3A] block">{rf.friendName}</span>
+                        <span className="font-black text-[#171923] block">{rf.friendName}</span>
                         <span className="text-slate-500">{rf.applicationId} • {rf.date}</span>
                       </div>
                       <span className="bg-emerald-600 text-white font-black px-2.5 py-1 rounded-lg">
@@ -3708,22 +3766,22 @@ function UserDashboardPage({
           {/* Loyalty Points Breakdown & Coupon Redemption */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
             <div className="bg-white p-7 rounded-3xl shadow-lg border border-blue-100 space-y-4">
-              <h3 className="text-lg font-black text-[#071B3A] flex items-center space-x-2">
-                <Sparkles className="w-5 h-5 text-[#0757D5]" />
+              <h3 className="text-lg font-black text-[#171923] flex items-center space-x-2">
+                <Sparkles className="w-5 h-5 text-[#7C3AED]" />
                 <span>Points Earning Breakdown</span>
               </h3>
               <div className="space-y-3 text-sm">
                 <div className="flex justify-between p-3 rounded-xl bg-slate-50">
                   <span className="font-semibold text-slate-600">Application Signup Bonus</span>
-                  <span className="font-black text-[#071B3A]">+{profile.breakdown?.signupBonus || 250} pts</span>
+                  <span className="font-black text-[#171923]">+{profile.breakdown?.signupBonus ?? 250} pts</span>
                 </div>
                 <div className="flex justify-between p-3 rounded-xl bg-slate-50">
                   <span className="font-semibold text-slate-600">TV Purchase Coins (5% Value)</span>
-                  <span className="font-black text-[#071B3A]">+{profile.breakdown?.purchaseCoins || 0} pts</span>
+                  <span className="font-black text-[#171923]">+{profile.breakdown?.purchaseCoins || 0} pts</span>
                 </div>
                 <div className="flex justify-between p-3 rounded-xl bg-slate-50">
                   <span className="font-semibold text-slate-600">Subsidy Tier Bonus ({profile.subsidyPercent}%)</span>
-                  <span className="font-black text-[#071B3A]">+{profile.breakdown?.subsidyBonusCoins || 0} pts</span>
+                  <span className="font-black text-[#171923]">+{profile.breakdown?.subsidyBonusCoins || 0} pts</span>
                 </div>
                 <div className="flex justify-between p-3 rounded-xl bg-amber-50 border border-amber-200">
                   <span className="font-bold text-amber-900">Refer a Friend Bonus ({profile.referralsCount || 0} referrals)</span>
@@ -3739,7 +3797,7 @@ function UserDashboardPage({
             </div>
 
             <div className="bg-white p-7 rounded-3xl shadow-lg border border-blue-100 space-y-4">
-              <h3 className="text-lg font-black text-[#071B3A] flex items-center space-x-2">
+              <h3 className="text-lg font-black text-[#171923] flex items-center space-x-2">
                 <Gift className="w-5 h-5 text-emerald-600" />
                 <span>Redeem Points for Future Discounts</span>
               </h3>
@@ -3749,9 +3807,9 @@ function UserDashboardPage({
                   return (
                     <div key={coupon.code} className="p-4 rounded-2xl border border-slate-200 flex items-center justify-between gap-3">
                       <div>
-                        <span className="font-black text-[#071B3A] text-base block">{coupon.discount}</span>
+                        <span className="font-black text-[#171923] text-base block">{coupon.discount}</span>
                         <span className="text-xs text-slate-500 font-semibold">
-                          Code: <span className="font-mono text-[#0757D5]">{coupon.code}</span> • {coupon.pointsRequired} pts
+                          Code: <span className="font-mono text-[#7C3AED]">{coupon.code}</span> • {coupon.pointsRequired} pts
                         </span>
                       </div>
                       <button
@@ -3924,13 +3982,13 @@ function ContactPage({
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-12">
       <div className="bg-white p-8 rounded-3xl shadow-md border border-blue-50">
-        <h1 className="text-3xl font-black text-[#071B3A]">Contact Us & Customer Feedback</h1>
+        <h1 className="text-3xl font-black text-[#171923]">Contact Us & Customer Feedback</h1>
         <p className="text-slate-600 text-sm mt-1">We are here to help you at Sainex LED TV Manufacturing Point, Pune, Maharashtra with 50%–80% monthly subsidies, exchange deals, and 108+ LED TV inquiries. Share your feedback below!</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         <div className="bg-white p-8 lg:p-12 rounded-3xl shadow-xl border border-blue-100 space-y-8">
-          <h2 className="text-2xl font-black text-[#071B3A]">Send Us a Message</h2>
+          <h2 className="text-2xl font-black text-[#171923]">Send Us a Message</h2>
           {sent ? (
             <div className="bg-emerald-50 border border-emerald-200 p-6 rounded-2xl text-emerald-800 font-bold space-y-4">
               <p>Thank you! Your message has been sent to our support desk.</p>
@@ -3949,50 +4007,50 @@ function ContactPage({
                 </div>
               )}
               <div>
-                <label className="block text-sm font-bold text-[#071B3A] mb-2">Your Name *</label>
+                <label className="block text-sm font-bold text-[#171923] mb-2">Your Name *</label>
                 <input
                   type="text"
                   required
                   value={form.name}
                   onChange={e => setForm({ ...form, name: e.target.value })}
-                  className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold"
+                  className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7C3AED] text-sm font-semibold"
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-bold text-[#071B3A] mb-2">Email *</label>
+                  <label className="block text-sm font-bold text-[#171923] mb-2">Email *</label>
                   <input
                     type="email"
                     required
                     value={form.email}
                     onChange={e => setForm({ ...form, email: e.target.value })}
-                    className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold"
+                    className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7C3AED] text-sm font-semibold"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-bold text-[#071B3A] mb-2">Mobile Number</label>
+                  <label className="block text-sm font-bold text-[#171923] mb-2">Mobile Number</label>
                   <input
                     type="tel"
                     value={form.mobile}
                     onChange={e => setForm({ ...form, mobile: e.target.value })}
-                    className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold"
+                    className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7C3AED] text-sm font-semibold"
                   />
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-bold text-[#071B3A] mb-2">Message *</label>
+                <label className="block text-sm font-bold text-[#171923] mb-2">Message *</label>
                 <textarea
                   required
                   rows={4}
                   value={form.message}
                   onChange={e => setForm({ ...form, message: e.target.value })}
-                  className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0757D5] text-sm font-semibold"
+                  className="w-full p-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7C3AED] text-sm font-semibold"
                 ></textarea>
               </div>
               <button
                 type="submit"
                 disabled={sending}
-                className="w-full bg-[#0757D5] hover:bg-blue-700 disabled:opacity-60 text-white font-bold py-4 rounded-xl shadow transition">
+                className="w-full bg-[#7C3AED] hover:bg-blue-700 disabled:opacity-60 text-white font-bold py-4 rounded-xl shadow transition">
                 {sending ? 'Sending Message...' : 'Send Message'}
               </button>
             </form>
@@ -4001,36 +4059,36 @@ function ContactPage({
 
         <div className="space-y-6">
           <div className="bg-white p-8 rounded-3xl shadow-xl border border-blue-100 space-y-6">
-            <h3 className="text-xl font-black text-[#071B3A]">Helpline & Information</h3>
+            <h3 className="text-xl font-black text-[#171923]">Helpline & Information</h3>
             <div className="space-y-4 text-sm text-slate-700">
               <a href={`tel:${siteConfig.contactPhone}`} className="flex items-center space-x-4 p-4 rounded-2xl bg-blue-50 hover:bg-blue-100 transition">
-                <Phone className="w-6 h-6 text-[#0757D5]" />
+                <Phone className="w-6 h-6 text-[#7C3AED]" />
                 <div>
                   <span className="block text-xs text-slate-500 font-bold uppercase">Toll Free Helpline</span>
-                  <span className="font-black text-lg text-[#071B3A]">{siteConfig.contactPhone}</span>
+                  <span className="font-black text-lg text-[#171923]">{siteConfig.contactPhone}</span>
                 </div>
               </a>
               <a href={`mailto:${siteConfig.contactEmail}`} className="flex items-center space-x-4 p-4 rounded-2xl bg-blue-50 hover:bg-blue-100 transition">
-                <Mail className="w-6 h-6 text-[#0757D5]" />
+                <Mail className="w-6 h-6 text-[#7C3AED]" />
                 <div>
                   <span className="block text-xs text-slate-500 font-bold uppercase">Support Email</span>
-                  <span className="font-black text-[#071B3A]">{siteConfig.contactEmail}</span>
+                  <span className="font-black text-[#171923]">{siteConfig.contactEmail}</span>
                 </div>
               </a>
               <div className="flex items-center space-x-4 p-4 rounded-2xl bg-blue-50">
-                <MapPin className="w-6 h-6 text-[#0757D5]" />
+                <MapPin className="w-6 h-6 text-[#7C3AED]" />
                 <div>
                   <span className="block text-xs text-slate-500 font-bold uppercase">Office Location</span>
-                  <span className="font-black text-[#071B3A]">{siteConfig.contactAddress}</span>
+                  <span className="font-black text-[#171923]">{siteConfig.contactAddress}</span>
                 </div>
               </div>
             </div>
           </div>
 
           {/* Live Chat Support Card */}
-          <div className="bg-gradient-to-r from-blue-900 to-[#0757D5] text-white p-6 rounded-3xl shadow-xl space-y-4">
+          <div className="bg-gradient-to-r from-blue-900 to-[#7C3AED] text-white p-6 rounded-3xl shadow-xl space-y-4">
             <h4 className="font-black text-white text-base flex items-center space-x-2">
-              <Sparkles className="w-5 h-5 text-amber-300" />
+              <Sparkles className="w-5 h-5 text-emerald-300" />
               <span>Need Immediate Assistance?</span>
             </h4>
             <p className="text-xs text-blue-100 leading-relaxed">
@@ -4041,7 +4099,7 @@ function ContactPage({
               onClick={() => {
                 if (onOpenLiveChat) onOpenLiveChat();
               }}
-              className="bg-amber-400 hover:bg-amber-300 text-[#071B3A] font-black px-6 py-3.5 rounded-xl shadow-lg transition flex items-center justify-center space-x-2 w-full text-sm">
+              className="bg-emerald-300 hover:bg-emerald-200 text-[#171923] font-black px-6 py-3.5 rounded-xl shadow-lg transition flex items-center justify-center space-x-2 w-full text-sm">
               <MessageCircle className="w-5 h-5" />
               <span>Open Live Chat Support</span>
             </button>
@@ -4050,8 +4108,8 @@ function ContactPage({
           {/* Haryana Service Coverage Map Card */}
           <div className="bg-white p-6 rounded-3xl shadow-xl border border-blue-100 space-y-4">
             <div className="flex items-center justify-between">
-              <h4 className="font-black text-[#071B3A] text-base flex items-center space-x-2">
-                <MapPin className="w-5 h-5 text-[#0757D5]" />
+              <h4 className="font-black text-[#171923] text-base flex items-center space-x-2">
+                <MapPin className="w-5 h-5 text-[#7C3AED]" />
                 <span>Haryana Service Coverage Map</span>
               </h4>
               <span className="bg-emerald-100 text-emerald-800 text-[11px] font-black px-2.5 py-1 rounded-full">
@@ -4073,8 +4131,8 @@ function ContactPage({
 
           {/* Social Media Sharing Card */}
           <div className="bg-white p-6 rounded-3xl shadow-xl border border-blue-100 space-y-4">
-            <h4 className="font-black text-[#071B3A] text-base flex items-center space-x-2">
-              <Share2 className="w-5 h-5 text-[#0757D5]" />
+            <h4 className="font-black text-[#171923] text-base flex items-center space-x-2">
+              <Share2 className="w-5 h-5 text-[#7C3AED]" />
               <span>Share Portal with Friends & Family</span>
             </h4>
             <p className="text-xs text-slate-600 leading-relaxed">
@@ -4122,9 +4180,9 @@ function ContactPage({
       </div>
 
       {/* Dedicated Customer Feedback & Rating Section at the Very Bottom */}
-      <div className="bg-gradient-to-br from-[#071B3A] to-[#0757D5] text-white p-8 lg:p-12 rounded-3xl shadow-xl space-y-6">
+      <div className="bg-gradient-to-br from-[#171923] to-[#7C3AED] text-white p-8 lg:p-12 rounded-3xl shadow-xl space-y-6">
         <div className="max-w-2xl">
-          <span className="bg-amber-400 text-[#071B3A] text-xs font-black px-3 py-1.5 rounded-lg uppercase tracking-wider">
+          <span className="bg-emerald-300 text-[#171923] text-xs font-black px-3 py-1.5 rounded-lg uppercase tracking-wider">
             We Value Your Experience
           </span>
           <h2 className="text-2xl lg:text-3xl font-black mt-2">Submit Your Customer Feedback</h2>
@@ -4159,7 +4217,7 @@ function ContactPage({
                   placeholder="Enter your name"
                   value={feedbackForm.name}
                   onChange={e => setFeedbackForm({ ...feedbackForm, name: e.target.value })}
-                  className="w-full p-4 rounded-xl bg-white/90 text-[#071B3A] text-sm font-semibold focus:outline-none"
+                  className="w-full p-4 rounded-xl bg-white/90 text-[#171923] text-sm font-semibold focus:outline-none"
                 />
               </div>
               <div>
@@ -4167,7 +4225,7 @@ function ContactPage({
                 <select
                   value={feedbackForm.rating}
                   onChange={e => setFeedbackForm({ ...feedbackForm, rating: e.target.value })}
-                  className="w-full p-4 rounded-xl bg-white/90 text-[#071B3A] text-sm font-bold focus:outline-none">
+                  className="w-full p-4 rounded-xl bg-white/90 text-[#171923] text-sm font-bold focus:outline-none">
                   <option value="5">★★★★★ (5/5 Stars - Excellent)</option>
                   <option value="4">★★★★☆ (4/5 Stars - Very Good)</option>
                   <option value="3">★★★☆☆ (3/5 Stars - Good)</option>
@@ -4184,13 +4242,13 @@ function ContactPage({
                 placeholder="Tell us about your LED TV model, monthly subsidy payout, or factory service..."
                 value={feedbackForm.feedback}
                 onChange={e => setFeedbackForm({ ...feedbackForm, feedback: e.target.value })}
-                className="w-full p-4 rounded-xl bg-white/90 text-[#071B3A] text-sm font-semibold focus:outline-none"
+                className="w-full p-4 rounded-xl bg-white/90 text-[#171923] text-sm font-semibold focus:outline-none"
               ></textarea>
             </div>
             <button
               type="submit"
               disabled={feedbackSending}
-              className="bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-[#071B3A] font-black px-8 py-4 rounded-xl shadow-lg transition text-base">
+              className="bg-emerald-300 hover:bg-emerald-200 disabled:opacity-60 text-[#171923] font-black px-8 py-4 rounded-xl shadow-lg transition text-base">
               {feedbackSending ? 'Submitting...' : 'Submit Customer Feedback'}
             </button>
           </form>
@@ -4206,9 +4264,9 @@ function ContactPage({
 function PrivacyPage({ siteConfig }: { siteConfig: any }) {
   return (
     <div className="max-w-4xl mx-auto px-4 py-12 space-y-6 bg-white my-12 rounded-3xl shadow-lg border">
-      <h1 className="text-3xl font-black text-[#071B3A]">Privacy Policy</h1>
+      <h1 className="text-3xl font-black text-[#171923]">Privacy Policy</h1>
       <p className="text-slate-600 text-sm leading-relaxed">
-        {siteConfig.brandName} {siteConfig.brandSub} respects your privacy and is committed to protecting your personal data. All data submitted is encrypted and securely stored for monthly subsidy, cashback, and exchange verification purposes only.
+        {siteConfig.brandName} {siteConfig.brandSub} uses the information you submit to review applications, respond to support requests, administer rewards, and manage related records. Uploaded customer documents are kept in private object storage and are accessible only to authorized administrators.
       </p>
     </div>
   );
@@ -4217,7 +4275,7 @@ function PrivacyPage({ siteConfig }: { siteConfig: any }) {
 function TermsPage({ siteConfig }: { siteConfig: any }) {
   return (
     <div className="max-w-4xl mx-auto px-4 py-12 space-y-6 bg-white my-12 rounded-3xl shadow-lg border">
-      <h1 className="text-3xl font-black text-[#071B3A]">Terms and Conditions</h1>
+      <h1 className="text-3xl font-black text-[#171923]">Terms and Conditions</h1>
       <p className="text-slate-600 text-sm leading-relaxed">
         By accessing {siteConfig.brandName} ({siteConfig.brandSub}), you agree to abide by all verification guidelines of Sainex LED TV Manufacturing Point, Pune, Maharashtra regarding LED TV monthly subsidy plans (50%–80% over 8–12 months), cashback benefits, exchange deals, and product catalog applications.
       </p>
