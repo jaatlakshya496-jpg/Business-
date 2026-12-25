@@ -20,7 +20,7 @@ const QUICK_PROMPTS = [
   'What is on this website and how do I apply?',
   'How does the 50%–80% monthly subsidy (8–12 months) work?',
   'Suggest the best 43" or 55" LED TV and exchange offer',
-  'How do I track my application or upload documents?'
+  'How do I track my application?'
 ];
 
 export default function AiAssistantWidget({ brandName, currentRoute, onNavigate, openTrigger }: AiAssistantWidgetProps) {
@@ -147,7 +147,7 @@ export default function AiAssistantWidget({ brandName, currentRoute, onNavigate,
             className="w-[calc(100vw-2rem)] sm:w-[390px] h-[540px] max-h-[calc(100vh-11rem)] bg-white rounded-3xl shadow-2xl border border-blue-200 flex flex-col overflow-hidden"
           >
             {/* Header */}
-            <div className="bg-gradient-to-r from-[#071B3A] via-[#0757D5] to-[#00A6E8] text-white p-4 flex items-center justify-between shrink-0">
+            <div className="bg-gradient-to-r from-[#171923] via-[#7C3AED] to-[#6EE7B7] text-white p-4 flex items-center justify-between shrink-0">
               <div className="flex items-center space-x-3">
                 <div className="relative">
                   <img
@@ -156,7 +156,7 @@ export default function AiAssistantWidget({ brandName, currentRoute, onNavigate,
                     referrerPolicy="no-referrer"
                     className="w-11 h-11 rounded-2xl object-cover border-2 border-cyan-300 shadow"
                   />
-                  <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-emerald-400 border-2 border-[#071B3A] rounded-full animate-pulse" />
+                  <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-emerald-400 border-2 border-[#171923] rounded-full animate-pulse" />
                 </div>
                 <div>
                   <div className="font-black text-sm flex items-center space-x-1.5">
@@ -286,13 +286,13 @@ export default function AiAssistantWidget({ brandName, currentRoute, onNavigate,
                 onChange={e => setInput(e.target.value)}
                 placeholder="Ask about TVs, subsidy or how to apply..."
                 disabled={loading}
-                className="flex-grow px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:border-[#0757D5] text-xs sm:text-sm font-medium text-[var(--sainex-ink)]"
+                className="flex-grow px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:border-[#7C3AED] text-xs sm:text-sm font-medium text-[var(--sainex-ink)]"
               />
               <motion.button
                 whileTap={{ scale: 0.94 }}
                 type="submit"
                 disabled={loading || !input.trim()}
-                className="bg-gradient-to-r from-[#0757D5] to-[#00A6E8] text-white p-2.5 rounded-xl shadow-md disabled:opacity-40 hover:opacity-95 transition">
+                className="bg-gradient-to-r from-[#7C3AED] to-[#6EE7B7] text-white p-2.5 rounded-xl shadow-md disabled:opacity-40 hover:opacity-95 transition">
                 <Send className="w-4 h-4" />
               </motion.button>
             </form>
@@ -339,7 +339,7 @@ export default function AiAssistantWidget({ brandName, currentRoute, onNavigate,
         whileTap={{ scale: 0.94 }}
         title={isOpen ? 'Close AI Assistant' : 'Open Sainex AI Assistant'}
         aria-label={isOpen ? 'Close Sainex AI Assistant' : 'Open Sainex AI Assistant'}
-        className="group relative w-14 h-14 rounded-full bg-gradient-to-br from-[#071B3A] via-[#0757D5] to-[#00A6E8] text-white shadow-2xl border-2 border-white/90 flex items-center justify-center cursor-pointer"
+        className="group relative w-14 h-14 rounded-full bg-gradient-to-br from-[#171923] via-[#7C3AED] to-[#6EE7B7] text-white shadow-2xl border-2 border-white/90 flex items-center justify-center cursor-pointer"
       >
         <motion.span
           animate={{ scale: [1, 1.25, 1], opacity: [0.6, 0, 0.6] }}
@@ -360,7 +360,7 @@ export default function AiAssistantWidget({ brandName, currentRoute, onNavigate,
               referrerPolicy="no-referrer"
               className="w-12 h-12 rounded-full object-cover border-2 border-amber-300 shadow"
             />
-            <span className="absolute bottom-0.5 right-0.5 w-3.5 h-3.5 bg-emerald-400 border-2 border-[#071B3A] rounded-full" />
+            <span className="absolute bottom-0.5 right-0.5 w-3.5 h-3.5 bg-emerald-400 border-2 border-[#171923] rounded-full" />
           </motion.div>
         )}
         <span className="pointer-events-none hidden sm:block opacity-0 group-hover:opacity-100 transition-opacity absolute right-16 bg-[var(--sainex-ink)] text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow-lg whitespace-nowrap">

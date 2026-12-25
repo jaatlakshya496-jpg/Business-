@@ -32,7 +32,6 @@ import {
 
 export interface LeaderboardEntry {
   rank: number;
-  applicationId?: string;
   displayName: string;
   district: string;
   state: string;
@@ -259,7 +258,7 @@ export function D3Sparkline({
   data,
   width = 96,
   height = 28,
-  color = '#0757D5',
+  color = '#7C3AED',
   gradientId = 'spark-grad',
   showEndDot = true,
 }: {
@@ -566,7 +565,7 @@ function D3RankHistoryChart({
                 cx={xScale(i)}
                 cy={yScale(h.rank)}
                 r={isLatest ? 5.5 : 4}
-                fill={isLatest ? '#F59E0B' : '#0757D5'}
+                fill={isLatest ? '#F59E0B' : '#7C3AED'}
                 stroke="#ffffff"
                 strokeWidth="2"
                 className="transition-transform hover:scale-125"
@@ -577,7 +576,7 @@ function D3RankHistoryChart({
                 textAnchor="middle"
                 fontSize="10"
                 fontWeight="700"
-                fill={isLatest ? '#0757D5' : '#64748B'}
+                fill={isLatest ? '#7C3AED' : '#64748B'}
               >
                 {h.dayLabel.includes('Today') ? 'Today' : h.dayLabel.slice(0, 3)}
               </text>
@@ -711,11 +710,10 @@ export default function ReferralLeaderboard({
     if (!q) return scopedEntries;
     return scopedEntries.filter(entry => {
       const nameMatch = entry.displayName.toLowerCase().includes(q);
-      const appIdMatch = (entry.applicationId || '').toLowerCase().includes(q);
       const refCodeMatch = (entry.referralCode || '').toLowerCase().includes(q);
       const rankMatch = `#${entry.rank}`.includes(q) || String(entry.rank) === q;
       const districtMatch = entry.district.toLowerCase().includes(q);
-      return nameMatch || appIdMatch || refCodeMatch || rankMatch || districtMatch;
+      return nameMatch || refCodeMatch || rankMatch || districtMatch;
     });
   }, [scopedEntries, searchQuery]);
 
@@ -892,7 +890,6 @@ export default function ReferralLeaderboard({
       leaderboardScope === 'district' ? 'District Rank' : 'Rank',
       'Global Rank',
       'Member',
-      'Application ID',
       'District',
       'State',
       'Tier Badge',
@@ -906,7 +903,6 @@ export default function ReferralLeaderboard({
       leaderboardScope === 'district' && entry.districtRank ? entry.districtRank : entry.rank,
       entry.rank,
       entry.displayName,
-      entry.applicationId || '',
       entry.district,
       entry.state || '',
       entry.tier,
@@ -951,7 +947,7 @@ export default function ReferralLeaderboard({
         <div className="absolute -right-10 -top-10 w-36 h-36 rounded-full bg-cyan-400/15 blur-xl pointer-events-none" />
         <div className="relative z-10 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center space-x-1.5 bg-amber-400 text-[var(--sainex-ink)] text-[10px] font-black px-2.5 py-1 rounded-full uppercase tracking-wider">
+            <span className="inline-flex items-center space-x-1.5 bg-emerald-300 text-[var(--sainex-ink)] text-[10px] font-black px-2.5 py-1 rounded-full uppercase tracking-wider">
               <Trophy className="w-3 h-3" />
               <span>Sainex Leaderboard Card</span>
             </span>
@@ -1351,7 +1347,7 @@ export default function ReferralLeaderboard({
                         data={podiumTrend.values}
                         width={84}
                         height={22}
-                        color={entry.rank === 1 ? '#78350F' : '#0757D5'}
+                        color={entry.rank === 1 ? '#78350F' : '#7C3AED'}
                         gradientId={`podium-spark-${entry.rank}`}
                         showEndDot={false}
                       />
@@ -1576,7 +1572,7 @@ export default function ReferralLeaderboard({
 
                     return (
                       <tr
-                        key={`${entry.applicationId || entry.referralCode || 'row'}-${entry.rank}-${idx}`}
+                        key={`${entry.referralCode || 'row'}-${entry.rank}-${idx}`}
                         className={isYou ? 'bg-blue-50/70 font-bold' : 'hover:bg-slate-50/70'}
                       >
                         <td className="py-3 px-4 font-black text-[var(--sainex-ink)]">
@@ -1616,9 +1612,9 @@ export default function ReferralLeaderboard({
                           </div>
                           <span className="text-[11px] text-slate-500 block">
                             {entry.district}
-                            {(entry.applicationId || entry.referralCode) && (
+                            {entry.referralCode && (
                               <span className="ml-1.5 font-mono text-[10px] text-slate-400">
-                                • {entry.applicationId || entry.referralCode}
+                                • {entry.referralCode}
                               </span>
                             )}
                           </span>
@@ -1645,7 +1641,7 @@ export default function ReferralLeaderboard({
                               data={trend.values}
                               width={96}
                               height={28}
-                              color={isYou ? '#0757D5' : entry.rank === 1 ? '#D97706' : '#059669'}
+                              color={isYou ? '#7C3AED' : entry.rank === 1 ? '#D97706' : '#059669'}
                               gradientId={`spark-${entry.rank}-${entry.referralCode || idx}`}
                             />
                             <div className="text-right shrink-0">
@@ -1731,7 +1727,7 @@ export default function ReferralLeaderboard({
                       ? `Copy your Rank #${currentEntry.rank} leaderboard status link`
                       : 'Copy leaderboard status link'
                   }
-                  className="inline-flex items-center space-x-1.5 bg-amber-400 hover:bg-amber-300 text-[var(--sainex-ink)] font-black px-4 py-2.5 rounded-xl text-xs shadow-sm transition hover:-translate-y-0.5 active:scale-95"
+                  className="inline-flex items-center space-x-1.5 bg-emerald-300 hover:bg-emerald-200 text-[var(--sainex-ink)] font-black px-4 py-2.5 rounded-xl text-xs shadow-sm transition hover:-translate-y-0.5 active:scale-95"
                 >
                   {copiedRankLink ? <Check className="w-4 h-4 text-emerald-700" /> : <Link2 className="w-4 h-4" />}
                   <span>{copiedRankLink ? 'Rank Link Copied!' : 'Copy My Rank'}</span>

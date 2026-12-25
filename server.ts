@@ -6,28 +6,37 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import nodemailer from 'nodemailer';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { isVerifiedApplicationOwner, type VerifiedCustomer } from './src/customer-security.ts';
+import { isOwnerGitHubLogin } from './src/admin-security.ts';
+import { shouldCreditReferralReward } from './src/referral-security.ts';
+import {
+  deleteApplicationRecord,
+  deletePrivateDocument,
+  downloadPrivateDocument,
+  isSupabaseConfigured,
+  loadApplications,
+  persistApplication,
+} from './supabase-store.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-app.use(express.json({ limit: '25mb' }));
+app.use(express.json({ limit: '1mb' }));
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
-// Ephemeral HMAC secret fallback when SESSION_SECRET is not set in env
-// Keep admin sessions valid across server restarts/redeploys: use SESSION_SECRET when set, otherwise derive a stable
-// secret from the admin passcode (changing the passcode signs everyone out). Random only when neither is configured.
+// Production sessions must use an independently provisioned secret, never the admin passcode.
+const configuredSessionSecret = String(process.env.SESSION_SECRET || '').trim();
+if (IS_PRODUCTION && configuredSessionSecret.length < 32) {
+  throw new Error('SESSION_SECRET must be set to at least 32 characters in production.');
+}
 const SESSION_SECRET =
-  process.env.SESSION_SECRET ||
-  (process.env.ADMIN_PASSCODE
-    ? crypto.createHash('sha256').update('sainex-admin-session-v1:' + process.env.ADMIN_PASSCODE).digest('hex')
-    : crypto.randomBytes(32).toString('hex'));
+  configuredSessionSecret || crypto.randomBytes(32).toString('hex');
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
-// Server-side admin passcode and optional updated hash credentials
-// The admin passcode comes ONLY from the server environment (ADMIN_PASSCODE).
-// Never commit a real passcode: this repository is public.
+// Local development only; production admin access exclusively uses owner GitHub OAuth.
 const DEFAULT_ADMIN_PASSCODE = process.env.ADMIN_PASSCODE || crypto.randomBytes(24).toString('hex');
-if (!process.env.ADMIN_PASSCODE) {
+if (!IS_PRODUCTION && !process.env.ADMIN_PASSCODE) {
   console.warn('[security] ADMIN_PASSCODE is not set: admin login stays locked until it is set in the server environment.');
 }
 
@@ -67,9 +76,10 @@ function timingSafeMatch(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-function createSessionToken(email: string): string {
+function createSessionToken(email: string, githubLogin?: string): string {
   const payload = JSON.stringify({
     email,
+    ...(githubLogin ? { githubLogin } : {}),
     role: 'admin',
     exp: Date.now() + TOKEN_TTL_MS,
   });
@@ -86,7 +96,13 @@ function verifySessionToken(token: string): { email: string; role: string } | nu
     const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
     if (!timingSafeMatch(sig, expectedSig)) return null;
     const decoded = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
-    if (!decoded || decoded.role !== 'admin' || typeof decoded.exp !== 'number' || decoded.exp < Date.now()) {
+    if (
+      !decoded ||
+      decoded.role !== 'admin' ||
+      typeof decoded.exp !== 'number' ||
+      decoded.exp < Date.now() ||
+      (IS_PRODUCTION && !isOwnerGitHubLogin(decoded.githubLogin))
+    ) {
       return null;
     }
     return { email: decoded.email, role: 'admin' };
@@ -95,105 +111,35 @@ function verifySessionToken(token: string): { email: string; role: string } | nu
   }
 }
 
-const customerAccounts: Record<string, { id: string; email: string; fullName: string; salt: string; hash: string }> = {};
-
-function createCustomerToken(user: { id: string; email: string; fullName: string }): string {
-  const payload = JSON.stringify({
-    id: user.id,
-    email: user.email,
-    fullName: user.fullName,
-    role: 'customer',
-    exp: Date.now() + TOKEN_TTL_MS,
-  });
-  const encoded = Buffer.from(payload).toString('base64url');
-  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
-  return `${encoded}.${sig}`;
-}
-
-function verifyCustomerToken(token: string): { id: string; email: string; fullName: string } | null {
-  try {
-    const parts = token.split('.');
-    if (parts.length !== 2) return null;
-    const [encoded, sig] = parts;
-    const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
-    if (!timingSafeMatch(sig, expectedSig)) return null;
-    const decoded = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
-    if (!decoded || decoded.role !== 'customer' || typeof decoded.exp !== 'number' || decoded.exp < Date.now()) {
-      return null;
-    }
-    return { id: String(decoded.id || ''), email: String(decoded.email || ''), fullName: String(decoded.fullName || '') };
-  } catch {
-    return null;
-  }
-}
-
-const ALLOWED_DOC_MIME_TYPES = new Set([
-  'application/pdf',
-  'image/jpeg',
-  'image/jpg',
-  'image/png',
-  'image/webp',
-]);
-
-const inMemoryDocumentStore = new Map<
-  string,
-  { buffer: Buffer; mimeType: string; filename: string }
->();
-
-function getStoredDocument(appId: string, storagePath: string) {
+async function getStoredDocument(appId: string, storagePath: string) {
   const safeAppId = String(appId || '').replace(/[^a-zA-Z0-9_-]/g, '');
   const cleanPath = String(storagePath || '').trim();
-  if (!safeAppId || !cleanPath || !cleanPath.startsWith(`local/${safeAppId}/`)) {
+  const appItem = db.applications.find(application => application.id === safeAppId);
+  const document = Array.isArray(appItem?.documents)
+    ? appItem.documents.find((item: any) => item.storagePath === cleanPath)
+    : null;
+  if (!safeAppId || !cleanPath.startsWith(`applications/${safeAppId}/`) || !document) {
     return null;
   }
-  return inMemoryDocumentStore.get(cleanPath) || null;
-}
-
-function storeUploadedDocument(
-  appId: string,
-  docItem: {
-    name?: string;
-    type?: string;
-    size?: string;
-    mimeType?: string;
-    contentBase64?: string;
-  }
-): { name: string; type: string; size: string; storagePath?: string } {
-  const cleanName = String(docItem?.name || 'Document').slice(0, 120);
-  const cleanType = String(docItem?.type || 'Supporting Document').slice(0, 60);
-  const cleanSize = String(docItem?.size || 'Unknown').slice(0, 30);
-  const baseDoc = { name: cleanName, type: cleanType, size: cleanSize };
-
-  const rawBase64 = typeof docItem?.contentBase64 === 'string' ? docItem.contentBase64.trim() : '';
-  if (!rawBase64) return baseDoc;
-
-  let mimeType = String(docItem?.mimeType || 'application/octet-stream').toLowerCase().trim();
-  let base64Payload = rawBase64;
-  const dataUrlMatch = rawBase64.match(/^data:([^;]+);base64,(.+)$/i);
-  if (dataUrlMatch) {
-    mimeType = dataUrlMatch[1].toLowerCase().trim();
-    base64Payload = dataUrlMatch[2];
-  }
-
-  if (!ALLOWED_DOC_MIME_TYPES.has(mimeType)) return baseDoc;
-
-  const buffer = Buffer.from(base64Payload, 'base64');
-  if (!buffer.length || buffer.length > 5 * 1024 * 1024) return baseDoc;
-
-  const safeAppId = String(appId || '').replace(/[^a-zA-Z0-9_-]/g, '');
-  if (!safeAppId) return baseDoc;
-
-  const safeFilename = cleanName.replace(/[^a-zA-Z0-9._-]/g, '_') || 'document';
-  const storagePath = `local/${safeAppId}/${Date.now()}-${safeFilename}`;
-  inMemoryDocumentStore.set(storagePath, { buffer, mimeType, filename: safeFilename });
-  return { ...baseDoc, storagePath };
+  const stored = await downloadPrivateDocument(cleanPath);
+  if (!stored) return null;
+  return {
+    buffer: stored.bytes,
+    mimeType: String(document.mimeType || stored.mimeType),
+    filename: String(document.name || 'document'),
+  };
 }
 
 function resolveDocumentDownloadUrl(appId: string, storagePath: string): string | null {
   const safeAppId = String(appId || '').replace(/[^a-zA-Z0-9_-]/g, '');
   const cleanPath = String(storagePath || '').trim();
-  if (!safeAppId || !cleanPath || cleanPath.includes('..')) return null;
-  if (cleanPath.startsWith(`local/${safeAppId}/`) && inMemoryDocumentStore.has(cleanPath)) {
+  const appItem = db.applications.find(application => application.id === safeAppId);
+  const documents = Array.isArray(appItem?.documents) ? appItem.documents : [];
+  if (
+    safeAppId &&
+    cleanPath.startsWith(`applications/${safeAppId}/`) &&
+    documents.some((item: any) => item.storagePath === cleanPath)
+  ) {
     return `/api/admin/applications/${encodeURIComponent(safeAppId)}/document-raw?path=${encodeURIComponent(cleanPath)}`;
   }
   return null;
@@ -214,7 +160,7 @@ function getFirebaseApiKey(): string {
 
 async function verifyFirebaseIdToken(
   idToken: string
-): Promise<{ id: string; email: string; fullName: string } | null> {
+): Promise<VerifiedCustomer | null> {
   const apiKey = getFirebaseApiKey();
   if (!apiKey || !idToken) return null;
   try {
@@ -234,20 +180,47 @@ async function verifyFirebaseIdToken(
       id: String(user.localId),
       email: String(user.email),
       fullName: String(user.displayName || String(user.email).split('@')[0] || ''),
+      emailVerified: user.emailVerified === true,
     };
   } catch {
     return null;
   }
 }
 
-async function resolveCustomerFromRequest(req: express.Request): Promise<{ id: string; email: string; fullName: string } | null> {
+async function resolveCustomerFromRequest(req: express.Request): Promise<VerifiedCustomer | null> {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
   const token = authHeader.slice(7).trim();
   if (!token) return null;
-  const localUser = verifyCustomerToken(token);
-  if (localUser) return localUser;
-  return verifyFirebaseIdToken(token);
+  const customer = await verifyFirebaseIdToken(token);
+  return customer?.emailVerified ? customer : null;
+}
+
+async function respondWithCustomerAuth(
+  req: express.Request,
+  res: express.Response,
+  statusCode: number
+) {
+  const authorization = req.headers.authorization;
+  const token = authorization?.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+  const customer = token ? await verifyFirebaseIdToken(token) : null;
+  if (!customer?.emailVerified) {
+    return res.status(401).json({ error: 'Sign in with a verified customer account to continue.' });
+  }
+
+  const requestedEmail = String(req.body?.email || '').trim().toLowerCase();
+  if (requestedEmail && requestedEmail !== customer.email.toLowerCase()) {
+    return res.status(403).json({ error: 'The verified account does not match the requested email.' });
+  }
+
+  const matchedApps = db.applications.filter(a =>
+    isVerifiedApplicationOwner(customer, { email: a.email })
+  );
+  return res.status(statusCode).json({
+    token,
+    user: { id: customer.id, email: customer.email, fullName: customer.fullName },
+    applications: matchedApps.map(buildLoyaltyProfile),
+  });
 }
 
 function requireAdmin(req: express.Request, res: express.Response, next: express.NextFunction) {
@@ -489,7 +462,7 @@ let siteConfig = {
   howItWorksSteps: [
     { step: '01', title: 'Pick TV & Subsidy (50%-80%)', desc: 'Choose from 108+ Sainex LED TVs (24" to 85") and pick your 50% to 80% subsidy benefit.' },
     { step: '02', title: 'Select 8 to 12 Month Plan', desc: 'Pick your convenient monthly subsidy payout schedule from 8 to 12 months.' },
-    { step: '03', title: 'Apply & Upload Invoice', desc: 'Submit your details, exchange/discount option, and attach invoice & ID proof.' },
+    { step: '03', title: 'Submit Your Application', desc: 'Enter your accurate contact and purchase details, then submit your application.' },
     { step: '04', title: 'Get Monthly Subsidy Credit', desc: 'Track status live and receive your approved monthly benefit & cashback.' }
   ],
   contactPhone: '1800-123-4567',
@@ -745,12 +718,12 @@ async function sendOwnerEmailAlert(appData: any, isTest = false): Promise<EmailN
     <head>
       <meta charset="utf-8">
       <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #071B3A; margin: 0; padding: 24px; color: #1e293b; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #171923; margin: 0; padding: 24px; color: #1e293b; }
         .card { max-width: 620px; margin: 0 auto; background: #ffffff; border-radius: 20px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
-        .header { background: linear-gradient(135deg, #071B3A 0%, #0757D5 100%); padding: 28px; text-align: center; color: #ffffff; }
+        .header { background: linear-gradient(135deg, #171923 0%, #7C3AED 100%); padding: 28px; text-align: center; color: #ffffff; }
         .brand { font-size: 13px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: #38bdf8; }
         .title { font-size: 22px; font-weight: 900; margin: 8px 0 0 0; }
-        .badge { display: inline-block; padding: 4px 12px; background: #f59e0b; color: #071B3A; font-weight: 800; font-size: 12px; border-radius: 999px; margin-top: 10px; }
+        .badge { display: inline-block; padding: 4px 12px; background: #f59e0b; color: #171923; font-weight: 800; font-size: 12px; border-radius: 999px; margin-top: 10px; }
         .content { padding: 28px; }
         .highlight-box { background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 14px; padding: 16px; margin-bottom: 20px; }
         .highlight-title { font-size: 12px; font-weight: 800; text-transform: uppercase; color: #065f46; }
@@ -760,7 +733,7 @@ async function sendOwnerEmailAlert(appData: any, isTest = false): Promise<EmailN
         .label { color: #64748b; font-weight: 600; width: 38%; }
         .value { color: #0f172a; font-weight: 700; }
         .btn-wrap { text-align: center; margin-top: 28px; }
-        .btn { display: inline-block; background: #0757D5; color: #ffffff; font-weight: 800; font-size: 14px; padding: 14px 28px; border-radius: 12px; text-decoration: none; }
+        .btn { display: inline-block; background: #7C3AED; color: #ffffff; font-weight: 800; font-size: 14px; padding: 14px 28px; border-radius: 12px; text-decoration: none; }
         .footer { background: #f8fafc; padding: 16px; text-align: center; font-size: 11px; color: #94a3b8; border-top: 1px solid #e2e8f0; }
       </style>
     </head>
@@ -778,7 +751,7 @@ async function sendOwnerEmailAlert(appData: any, isTest = false): Promise<EmailN
             <div style="font-size: 12px; color: #047857; margin-top: 4px;">Total Subsidy Benefit: ₹${(Number(appData.totalSubsidyAmount) || 0).toLocaleString()}</div>
           </div>
           <table class="grid">
-            <tr><td class="label">Application ID:</td><td class="value" style="color: #0757D5; font-family: monospace; font-size: 14px;">${escapeXml(appData.id)}</td></tr>
+            <tr><td class="label">Application ID:</td><td class="value" style="color: #7C3AED; font-family: monospace; font-size: 14px;">${escapeXml(appData.id)}</td></tr>
             <tr><td class="label">Applicant Full Name:</td><td class="value">${escapeXml(appData.fullName)}</td></tr>
             <tr><td class="label">Mobile Number:</td><td class="value">${escapeXml(appData.mobile)}</td></tr>
             <tr><td class="label">Email Address:</td><td class="value">${escapeXml(appData.email)}</td></tr>
@@ -788,7 +761,6 @@ async function sendOwnerEmailAlert(appData: any, isTest = false): Promise<EmailN
             <tr><td class="label">Old TV Exchange:</td><td class="value">${escapeXml(appData.exchangeIncluded || 'No')}</td></tr>
             <tr><td class="label">Invoice Ref:</td><td class="value">${escapeXml(appData.purchaseInvoiceDetails || 'N/A')} (${escapeXml(appData.purchaseDate || 'N/A')})</td></tr>
             <tr><td class="label">Submission Date:</td><td class="value">${escapeXml(appData.date || new Date().toLocaleDateString('en-GB'))}</td></tr>
-            <tr><td class="label">Documents Attached:</td><td class="value">${appData.documents?.length || 0} file(s)</td></tr>
           </table>
           <div class="btn-wrap">
             <a href="/admin" class="btn">Open Owner Admin Portal to Verify Application</a>
@@ -865,13 +837,13 @@ async function sendContactMessageEmailAlert(msgData: any): Promise<EmailNotifica
     <head>
       <meta charset="utf-8">
       <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #071B3A; margin: 0; padding: 24px; color: #1e293b; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #171923; margin: 0; padding: 24px; color: #1e293b; }
         .card { max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 18px; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.2); }
-        .header { background: linear-gradient(135deg, #071B3A 0%, #0757D5 100%); padding: 26px; text-align: center; color: #ffffff; }
+        .header { background: linear-gradient(135deg, #171923 0%, #7C3AED 100%); padding: 26px; text-align: center; color: #ffffff; }
         .brand { font-size: 12px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: #38bdf8; }
         .title { font-size: 21px; font-weight: 900; margin: 8px 0 0 0; }
         .content { padding: 26px; font-size: 14px; line-height: 1.6; }
-        .msg-box { background: #f8fafc; border-left: 4px solid #0757D5; padding: 16px; border-radius: 8px; margin: 16px 0; white-space: pre-wrap; color: #0f172a; }
+        .msg-box { background: #f8fafc; border-left: 4px solid #7C3AED; padding: 16px; border-radius: 8px; margin: 16px 0; white-space: pre-wrap; color: #0f172a; }
         .grid { width: 100%; border-collapse: collapse; margin-top: 10px; }
         .grid td { padding: 9px 0; border-bottom: 1px solid #f1f5f9; font-size: 13px; }
         .label { color: #64748b; font-weight: 600; width: 35%; }
@@ -946,73 +918,6 @@ async function sendContactMessageEmailAlert(msgData: any): Promise<EmailNotifica
   return logEntry;
 }
 
-async function sendDocumentUploadEmailAlert(appData: any, addedDocs: any[]): Promise<EmailNotificationLog | null> {
-  if (!emailConfig.enabled) return null;
-  const recipient = (emailConfig.ownerEmail || 'lakshyagamer6067@gmail.com').trim();
-  if (!recipient) return null;
-
-  const cleanName = String(appData.fullName || 'Applicant').replace(/[\r\n]+/g, ' ');
-  const subject = `📎 [DOCUMENTS UPLOADED] ${String(appData.id || '')}: ${cleanName} attached ${addedDocs.length} document(s)`;
-  const docListHtml = addedDocs
-    .map(d => `<li><strong>${escapeXml(d.type || 'Document')}:</strong> ${escapeXml(d.name || 'file')} (${escapeXml(d.size || '')})</li>`)
-    .join('');
-
-  const htmlBody = `
-    <!DOCTYPE html>
-    <html>
-    <head><meta charset="utf-8"></head>
-    <body style="font-family: sans-serif; background: #071B3A; padding: 24px; color: #1e293b;">
-      <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 16px; overflow: hidden;">
-        <div style="background: linear-gradient(135deg, #071B3A 0%, #0757D5 100%); color: #ffffff; padding: 24px; text-align: center;">
-          <div style="font-size: 12px; font-weight: 800; color: #38bdf8;">SAINEX LED TV MANUFACTURING POINT</div>
-          <h2 style="margin: 8px 0 0 0;">📎 Additional Documents Uploaded</h2>
-        </div>
-        <div style="padding: 24px; font-size: 14px; line-height: 1.6;">
-          <p><strong>Applicant:</strong> ${escapeXml(appData.fullName)} (${escapeXml(appData.id)})</p>
-          <p><strong>Mobile / Email:</strong> ${escapeXml(appData.mobile)} • ${escapeXml(appData.email)}</p>
-          <p><strong>Newly Attached Files (${addedDocs.length}):</strong></p>
-          <ul>${docListHtml}</ul>
-          <p style="font-size: 12px; color: #64748b;">Total documents now on file: ${(appData.documents || []).length}. Open the Admin Portal to inspect and verify.</p>
-        </div>
-      </div>
-    </body>
-    </html>
-  `;
-
-  const dispatch = await deliverOutboundEmail({
-    to: recipient,
-    cc: emailConfig.secondaryEmail || undefined,
-    replyTo: appData.email || undefined,
-    subject,
-    html: htmlBody,
-    text: `${appData.fullName} (${appData.id}) uploaded ${addedDocs.length} new document(s): ${addedDocs.map(d => d.name).join(', ')}`
-  });
-
-  const logEntry: EmailNotificationLog = {
-    id: 'email-doc-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
-    recipient,
-    recipientType: 'Owner',
-    statusTrigger: 'Documents Uploaded',
-    subject,
-    previewText: `${appData.fullName} (${appData.id}) uploaded ${addedDocs.length} verification document(s)`,
-    htmlBody,
-    status: dispatch.status,
-    applicationId: appData.id,
-    applicantName: appData.fullName,
-    sentAt: new Date().toISOString(),
-    deliveryType: dispatch.deliveryType,
-    errorMessage: dispatch.errorMessage,
-    details: { documentsAdded: addedDocs.length }
-  };
-
-  db.emailLogs = db.emailLogs || [];
-  db.emailLogs.unshift(logEntry);
-  if (db.emailLogs.length > 100) db.emailLogs.pop();
-
-  broadcastAdminEvent('new_email_notification', logEntry);
-  return logEntry;
-}
-
 async function sendApplicantStatusEmail(
   appData: any,
   nextStatus: 'Verified' | 'Approved' | 'Rejected'
@@ -1046,8 +951,8 @@ async function sendApplicantStatusEmail(
   const introText = isApproved
     ? `Congratulations, ${safeFullName}! Your subsidy application (${escapeXml(appData.id)}) has been approved by Sainex LED TV Manufacturing Point. Your monthly subsidy plan is now active — the details are below.`
     : isVerified
-    ? `Great news, ${safeFullName}! Our verification desk at Sainex LED TV Manufacturing Point has verified your invoice and identity documents. Your application is now queued for final payout approval.`
-    : `Dear ${safeFullName}, after reviewing your subsidy application (${escapeXml(appData.id)}), our verification team could not clear it at this stage. Please review the remarks below and re-upload valid documents if applicable.`;
+    ? `Great news, ${safeFullName}! Our verification desk at Sainex LED TV Manufacturing Point has reviewed your application. Your application is now queued for final payout approval.`
+    : `Dear ${safeFullName}, after reviewing your subsidy application (${escapeXml(appData.id)}), our verification team could not clear it at this stage. Please review the remarks below and contact support for next steps.`;
 
   const htmlBody = `
     <!DOCTYPE html>
@@ -1081,7 +986,7 @@ async function sendApplicantStatusEmail(
           <p>${introText}</p>
           <div class="remarks-box">
             <strong>${isVerified ? 'Verification Remarks' : 'Remarks from our team'}:</strong><br>
-            ${escapeXml(appData.adminRemarks || (isApproved ? 'Approved with monthly subsidy plan.' : isVerified ? 'Documents verified cleanly. Moving to final approval.' : 'Submitted documents did not match invoice verification criteria.'))}
+            ${escapeXml(appData.adminRemarks || (isApproved ? 'Approved with monthly subsidy plan.' : isVerified ? 'Application details reviewed. Moving to final approval.' : 'Application could not be cleared at this stage.'))}
           </div>
           <table class="grid">
             <tr><td class="label">Application ID:</td><td class="value">${escapeXml(appData.id)}</td></tr>
@@ -1167,65 +1072,11 @@ app.get('/api/health', (_req, res) => {
 });
 
 // ----------------------------------------------------------------------
-// CUSTOMER AUTHENTICATION ENDPOINTS (Firebase Auth + Local Session Fallback)
+// CUSTOMER AUTHENTICATION ENDPOINTS (verified Firebase accounts only)
 // ----------------------------------------------------------------------
-app.post('/api/auth/signup', (req, res) => {
-  const email = String(req.body?.email || '').trim().toLowerCase();
-  const password = String(req.body?.password || '');
-  const fullName = String(req.body?.fullName || '').trim();
+app.post('/api/auth/signup', (req, res) => respondWithCustomerAuth(req, res, 201));
 
-  if (!email || !email.includes('@')) {
-    return res.status(400).json({ error: 'Please enter a valid email address.' });
-  }
-  if (password.length < 6) {
-    return res.status(400).json({ error: 'Password must be at least 6 characters.' });
-  }
-
-  if (customerAccounts[email]) {
-    return res.status(409).json({ error: 'An account with this email already exists. Please sign in.' });
-  }
-  const { salt, hash } = hashPassword(password);
-  const newUser = {
-    id: 'cust-' + crypto.randomBytes(6).toString('hex'),
-    email,
-    fullName: fullName || email.split('@')[0],
-    salt,
-    hash,
-  };
-  customerAccounts[email] = newUser;
-  const token = createCustomerToken({ id: newUser.id, email: newUser.email, fullName: newUser.fullName });
-  const matchedApps = db.applications.filter(a => a.email.toLowerCase() === email);
-  return res.status(201).json({
-    token,
-    user: { id: newUser.id, email: newUser.email, fullName: newUser.fullName },
-    applications: matchedApps.map(buildLoyaltyProfile),
-  });
-});
-
-app.post('/api/auth/login', (req, res) => {
-  const email = String(req.body?.email || '').trim().toLowerCase();
-  const password = String(req.body?.password || '');
-
-  if (!email || !password) {
-    return res.status(400).json({ error: 'Email and password are required.' });
-  }
-
-  const account = customerAccounts[email];
-  if (!account) {
-    return res.status(401).json({ error: 'Invalid email or password.' });
-  }
-  const { hash } = hashPassword(password, account.salt);
-  if (!timingSafeMatch(hash, account.hash)) {
-    return res.status(401).json({ error: 'Invalid email or password.' });
-  }
-  const token = createCustomerToken({ id: account.id, email: account.email, fullName: account.fullName });
-  const matchedApps = db.applications.filter(a => a.email.toLowerCase() === email);
-  return res.json({
-    token,
-    user: { id: account.id, email: account.email, fullName: account.fullName },
-    applications: matchedApps.map(buildLoyaltyProfile),
-  });
-});
+app.post('/api/auth/login', (req, res) => respondWithCustomerAuth(req, res, 200));
 
 app.get('/api/auth/me', async (req, res) => {
   const user = await resolveCustomerFromRequest(req);
@@ -1234,7 +1085,7 @@ app.get('/api/auth/me', async (req, res) => {
   }
   const matchedApps = db.applications.filter(a => a.email.toLowerCase() === user.email.toLowerCase());
   res.json({
-    user,
+    user: { id: user.id, email: user.email, fullName: user.fullName },
     applications: matchedApps.map(buildLoyaltyProfile),
   });
 });
@@ -1269,11 +1120,16 @@ app.get('/api/products', (req, res) => {
   res.json(filtered);
 });
 
-app.get('/api/applications/:id', (req, res) => {
+app.get('/api/applications/:id', async (req, res) => {
+  const customer = await resolveCustomerFromRequest(req);
+  if (!customer) {
+    return res.status(401).json({ error: 'Sign in with a verified customer account to view this application.' });
+  }
+
   const idParam = String(req.params.id || '').trim().toLowerCase();
   const appItem = db.applications.find(a => a.id.toLowerCase() === idParam);
-  if (!appItem) {
-    return res.status(404).json({ error: 'Application not found with ID: ' + req.params.id });
+  if (!appItem || !isVerifiedApplicationOwner(customer, { email: appItem.email })) {
+    return res.status(404).json({ error: 'Application not found.' });
   }
   res.json({
     id: appItem.id,
@@ -1291,7 +1147,6 @@ app.get('/api/applications/:id', (req, res) => {
     status: appItem.status,
     date: appItem.date,
     adminRemarks: appItem.adminRemarks,
-    documentsCount: Array.isArray(appItem.documents) ? appItem.documents.length : 0,
     emailNotifications: Array.isArray(appItem.emailNotifications) ? appItem.emailNotifications : []
   });
 });
@@ -1348,18 +1203,21 @@ function getLoyaltyTierDetails(points: number) {
 function buildLoyaltyProfile(found: any) {
   const matchedProd = db.products.find(p => p.name === found.tvModel);
   const tvPrice = matchedProd ? matchedProd.price : 25000;
-  const purchaseCoins = Math.round(tvPrice * 0.05); // 5% of TV price in loyalty coins
-  const subsidyBonusCoins = found.subsidyPercent >= 75 ? 1000 : 500;
-  const referralBonusPoints = Number(found.referralBonusPoints) || 0;
-  const welcomeReferralBonus = Number(found.welcomeReferralBonus) || 0;
+  const approved = found.status === 'Approved';
+  const creditedReferrals = db.applications.filter(application =>
+    application.status === 'Approved' &&
+    Boolean(application.referralRewardCreditedAt) &&
+    application.referredByApplicationId === found.id
+  );
+  const purchaseCoins = approved ? Math.round(tvPrice * 0.05) : 0;
+  const subsidyBonusCoins = approved ? (found.subsidyPercent >= 75 ? 1000 : 500) : 0;
+  const referralBonusPoints = creditedReferrals.length * 500;
+  const welcomeReferralBonus = approved ? (Number(found.welcomeReferralBonus) || 0) : 0;
   const redeemedPoints = Number(found.redeemedPoints) || 0;
-  const totalPoints = 250 + purchaseCoins + subsidyBonusCoins + referralBonusPoints + welcomeReferralBonus;
+  const totalPoints = (approved ? 250 : 0) + purchaseCoins + subsidyBonusCoins + referralBonusPoints + welcomeReferralBonus;
   const availablePoints = Math.max(0, totalPoints - redeemedPoints);
   const tierInfo = getLoyaltyTierDetails(totalPoints);
-
-  if (!found.referralCode) {
-    found.referralCode = 'SNX-REF-' + String(found.id).slice(-6).toUpperCase();
-  }
+  const referralCode = found.referralCode || 'SNX-REF-' + String(found.id).slice(-6).toUpperCase();
 
   return {
     id: found.id,
@@ -1379,13 +1237,21 @@ function buildLoyaltyProfile(found: any) {
     totalPoints,
     availablePoints,
     redeemedPoints,
-    referralCode: found.referralCode,
-    referralsCount: Number(found.referralsCount) || 0,
+    referralCode,
+    referralsCount: creditedReferrals.length,
     referralBonusPoints,
-    referredFriends: Array.isArray(found.referredFriends) ? found.referredFriends : [],
+    referredFriends: creditedReferrals.map(application => {
+      const nameParts = String(application.fullName || 'Customer').trim().split(/\s+/);
+      return {
+        applicationId: application.id,
+        friendName: nameParts.length > 1 ? `${nameParts[0]} ${nameParts[1][0]}.` : nameParts[0],
+        date: application.date,
+        bonusPoints: 500,
+      };
+    }),
     redeemedCoupons: Array.isArray(found.redeemedCoupons) ? found.redeemedCoupons : [],
     breakdown: {
-      signupBonus: 250,
+      signupBonus: approved ? 250 : 0,
       purchaseCoins,
       subsidyBonusCoins,
       referralBonusPoints,
@@ -1410,6 +1276,7 @@ function escapeXml(str: unknown): string {
 
 function getRankedLeaderboard(limit = 100) {
   return db.applications
+    .filter(appItem => appItem.status === 'Approved')
     .map(appItem => {
       const profile = buildLoyaltyProfile(appItem);
       const nameParts = String(profile.fullName || 'Member').trim().split(/\s+/);
@@ -1418,7 +1285,6 @@ function getRankedLeaderboard(limit = 100) {
           ? `${nameParts[0]} ${nameParts[1][0]?.toUpperCase() || ''}.`
           : nameParts[0] || 'Member';
       return {
-        applicationId: String(appItem.id || ''),
         displayName,
         district: profile.district || 'Maharashtra',
         state: profile.state || '',
@@ -1442,13 +1308,13 @@ function getRankedLeaderboard(limit = 100) {
 
 app.get('/api/loyalty/leaderboard', (req, res) => {
   const q = String(req.query?.q || '').trim().toLowerCase();
+  const approvedApplicationCount = db.applications.filter(application => application.status === 'Approved').length;
   const requestedLimit = Math.min(200, Math.max(10, Number(req.query?.limit) || 100));
-  const allRanked = getRankedLeaderboard(Math.max(requestedLimit, db.applications.length));
+  const allRanked = getRankedLeaderboard(Math.max(requestedLimit, approvedApplicationCount));
   const ranked = q
     ? allRanked.filter(
         e =>
           e.displayName.toLowerCase().includes(q) ||
-          e.applicationId.toLowerCase().includes(q) ||
           e.referralCode.toLowerCase().includes(q) ||
           e.district.toLowerCase().includes(q)
       )
@@ -1456,13 +1322,14 @@ app.get('/api/loyalty/leaderboard', (req, res) => {
 
   res.json({
     leaderboard: ranked,
-    totalParticipants: db.applications.length,
+    totalParticipants: approvedApplicationCount,
   });
 });
 
 app.get('/api/loyalty/og-card.svg', (req, res) => {
   const refCode = String(req.query?.ref || '').trim();
-  const allRanked = getRankedLeaderboard(Math.max(10, db.applications.length));
+  const approvedApplicationCount = db.applications.filter(application => application.status === 'Approved').length;
+  const allRanked = getRankedLeaderboard(Math.max(10, approvedApplicationCount));
   const currentEntry = refCode
     ? allRanked.find(e => e.referralCode.toLowerCase() === refCode.toLowerCase())
     : undefined;
@@ -1473,7 +1340,7 @@ app.get('/api/loyalty/og-card.svg', (req, res) => {
     : 'Sainex Referral Leaderboard';
   const subheadline = currentEntry
     ? `${currentEntry.tier} Badge • ${currentEntry.totalPoints.toLocaleString('en-IN')} Loyalty Points • ${currentEntry.referralsCount} Referrals`
-    : `${db.applications.length} Active Subsidy Members • +500 Bonus Points per Friend Referral`;
+    : `${approvedApplicationCount} Verified Subsidy Members • +500 Bonus Points per Approved Referral`;
 
   const rowY = [340, 420, 500];
   const topRowsSvg = topThree.length > 0
@@ -1484,7 +1351,7 @@ app.get('/api/loyalty/og-card.svg', (req, res) => {
           return `
             <rect x="64" y="${y}" width="1072" height="64" rx="14" fill="rgba(255,255,255,0.09)" stroke="rgba(255,255,255,0.18)" />
             <rect x="82" y="${y + 14}" width="44" height="36" rx="10" fill="${badgeBg}" />
-            <text x="104" y="${y + 38}" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="800" fill="#071B3A" text-anchor="middle">#${entry.rank}</text>
+            <text x="104" y="${y + 38}" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="800" fill="#171923" text-anchor="middle">#${entry.rank}</text>
             <text x="146" y="${y + 38}" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="700" fill="#FFFFFF">${escapeXml(entry.displayName)}</text>
             <text x="430" y="${y + 38}" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="600" fill="#93C5FD">${escapeXml(entry.tier)} Tier • ${escapeXml(entry.district)}</text>
             <text x="1110" y="${y + 39}" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="800" fill="#38BDF8" text-anchor="end">${entry.totalPoints.toLocaleString('en-IN')} pts</text>
@@ -1501,9 +1368,9 @@ app.get('/api/loyalty/og-card.svg', (req, res) => {
 <svg width="1200" height="630" viewBox="0 0 1200 630" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#071B3A" />
-      <stop offset="55%" stop-color="#0B2D66" />
-      <stop offset="100%" stop-color="#0757D5" />
+      <stop offset="0%" stop-color="#171923" />
+      <stop offset="55%" stop-color="#30224A" />
+      <stop offset="100%" stop-color="#7C3AED" />
     </linearGradient>
     <linearGradient id="pillGrad" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#FACC15" />
@@ -1511,11 +1378,11 @@ app.get('/api/loyalty/og-card.svg', (req, res) => {
     </linearGradient>
   </defs>
   <rect width="1200" height="630" fill="url(#bgGrad)" />
-  <circle cx="1090" cy="90" r="220" fill="#00A6E8" opacity="0.14" />
+  <circle cx="1090" cy="90" r="220" fill="#6EE7B7" opacity="0.14" />
   <circle cx="110" cy="590" r="190" fill="#38BDF8" opacity="0.1" />
 
   <rect x="64" y="48" width="385" height="40" rx="20" fill="url(#pillGrad)" />
-  <text x="256" y="74" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="800" fill="#071B3A" text-anchor="middle">SAINEX LED TV • OFFICIAL LEADERBOARD</text>
+  <text x="256" y="74" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="800" fill="#171923" text-anchor="middle">SAINEX LED TV • OFFICIAL LEADERBOARD</text>
 
   <text x="64" y="152" font-family="system-ui, -apple-system, sans-serif" font-size="52" font-weight="900" fill="#FFFFFF">${escapeXml(headline)}</text>
   <text x="64" y="202" font-family="system-ui, -apple-system, sans-serif" font-size="25" font-weight="700" fill="#BAE6FD">${escapeXml(subheadline)}</text>
@@ -1648,33 +1515,62 @@ app.get('/api/loyalty/district-offers', (req, res) => {
   });
 });
 
-app.get('/api/loyalty/:query', (req, res) => {
+app.get('/api/loyalty/:query', async (req, res) => {
+  const customer = await resolveCustomerFromRequest(req);
+  if (!customer) {
+    return res.status(401).json({ error: 'Sign in with a verified customer account to view this profile.' });
+  }
+
   const query = String(req.params.query || '').trim().toLowerCase();
-  const found = db.applications.find(a => a.id.toLowerCase() === query || a.mobile.toLowerCase() === query || a.email.toLowerCase() === query);
+  const found = db.applications.find(a =>
+    (a.id.toLowerCase() === query || a.mobile.toLowerCase() === query || a.email.toLowerCase() === query) &&
+    isVerifiedApplicationOwner(customer, { email: a.email })
+  );
   if (!found) {
-    return res.status(404).json({ error: 'No application or loyalty profile found matching this Application ID, mobile number, or email.' });
+    return res.status(404).json({ error: 'No application or loyalty profile found.' });
   }
   res.json(buildLoyaltyProfile(found));
 });
 
 app.post('/api/loyalty/:id/referral', async (req, res) => {
+  const customer = await resolveCustomerFromRequest(req);
+  if (!customer) {
+    return res.status(401).json({ error: 'Sign in with a verified customer account to manage referrals.' });
+  }
+
   const idParam = String(req.params.id || '').trim().toLowerCase();
-  const found = db.applications.find(a => a.id.toLowerCase() === idParam || a.mobile.toLowerCase() === idParam || a.email.toLowerCase() === idParam);
-  if (!found) {
+  const found = db.applications.find(a => a.id.toLowerCase() === idParam);
+  if (!found || !isVerifiedApplicationOwner(customer, { email: found.email })) {
     return res.status(404).json({ error: 'Applicant account not found.' });
   }
-  const regenerate = Boolean(req.body?.regenerate);
-  if (!found.referralCode || regenerate) {
-    const suffix = crypto.randomBytes(3).toString('hex').toUpperCase();
-    found.referralCode = `SNX-REF-${suffix}`;
+  if (found.status !== 'Approved') {
+    return res.status(403).json({ error: 'Referral links are available after your application is approved.' });
   }
+  const regenerate = Boolean(req.body?.regenerate);
+  const updatedApplication = { ...found };
+  if (!updatedApplication.referralCode || regenerate) {
+    const suffix = crypto.randomBytes(8).toString('hex').toUpperCase();
+    updatedApplication.referralCode = `SNX-REF-${suffix}`;
+  }
+  try {
+    await persistApplication(updatedApplication);
+  } catch (error) {
+    console.error('Referral code persistence failed:', error instanceof Error ? error.message : 'Unknown error');
+    return res.status(503).json({ error: 'Referral link could not be saved. Please try again.' });
+  }
+  Object.assign(found, updatedApplication);
   res.json(buildLoyaltyProfile(found));
 });
 
 app.post('/api/loyalty/:id/redeem', async (req, res) => {
+  const customer = await resolveCustomerFromRequest(req);
+  if (!customer) {
+    return res.status(401).json({ error: 'Sign in with a verified customer account to redeem rewards.' });
+  }
+
   const idParam = String(req.params.id || '').trim().toLowerCase();
   const found = db.applications.find(a => a.id.toLowerCase() === idParam);
-  if (!found) {
+  if (!found || !isVerifiedApplicationOwner(customer, { email: found.email })) {
     return res.status(404).json({ error: 'Applicant account not found.' });
   }
   const couponCode = String(req.body?.code || '').trim().toUpperCase();
@@ -1691,15 +1587,24 @@ app.post('/api/loyalty/:id/redeem', async (req, res) => {
   if (profile.availablePoints < coupon.pointsRequired) {
     return res.status(400).json({ error: `Not enough available points. Need ${coupon.pointsRequired} pts, have ${profile.availablePoints} pts.` });
   }
-  found.redeemedPoints = (Number(found.redeemedPoints) || 0) + coupon.pointsRequired;
-  found.redeemedCoupons = Array.isArray(found.redeemedCoupons) ? found.redeemedCoupons : [];
-  found.redeemedCoupons.unshift({
+  const updatedApplication = { ...found };
+  updatedApplication.redeemedPoints = (Number(found.redeemedPoints) || 0) + coupon.pointsRequired;
+  updatedApplication.redeemedCoupons = Array.isArray(found.redeemedCoupons) ? [...found.redeemedCoupons] : [];
+  updatedApplication.redeemedCoupons.unshift({
     code: coupon.code,
     voucherId: `${coupon.code}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`,
     discount: coupon.discount,
     pointsUsed: coupon.pointsRequired,
     redeemedAt: new Date().toISOString()
   });
+
+  try {
+    await persistApplication(updatedApplication);
+  } catch (error) {
+    console.error('Reward redemption persistence failed:', error instanceof Error ? error.message : 'Unknown error');
+    return res.status(503).json({ error: 'Reward redemption could not be saved. Please try again.' });
+  }
+  Object.assign(found, updatedApplication);
 
   res.json({
     success: true,
@@ -1729,11 +1634,8 @@ app.post('/api/applications', async (req, res) => {
   const totalSubsidyAmount = Math.round((basePrice * subsidyPercent) / 100);
   const monthlySubsidyAmount = Math.round(totalSubsidyAmount / subsidyMonths);
 
-  const randomId = 'APP2025' + Math.floor(100000 + Math.random() * 900000);
+  const randomId = `APP${new Date().getFullYear()}-${crypto.randomBytes(8).toString('hex').toUpperCase()}`;
   const referralCodeInput = String(body.referralCode || '').trim().toUpperCase();
-  const rawDocs = Array.isArray(body.documents) ? body.documents.slice(0, 5) : [];
-  const documents = rawDocs.map((d: any) => storeUploadedDocument(randomId, d));
-
   let referrerApp: any = null;
   if (referralCodeInput) {
     referrerApp = db.applications.find(
@@ -1762,9 +1664,10 @@ app.post('/api/applications', async (req, res) => {
     exchangeIncluded: String(body.exchangeIncluded || 'No').trim(),
     purchaseDate: String(body.purchaseDate || '').trim(),
     purchaseInvoiceDetails: String(body.purchaseInvoiceDetails || '').trim(),
-    documents,
-    referralCode: 'SNX-REF-' + randomId.slice(-6),
+    documents: [],
+    referralCode: 'SNX-REF-' + crypto.randomBytes(8).toString('hex').toUpperCase(),
     referredBy: referrerApp ? referrerApp.referralCode : '',
+    referredByApplicationId: referrerApp ? referrerApp.id : '',
     welcomeReferralBonus: referrerApp ? 250 : 0,
     referralBonusPoints: 0,
     referralsCount: 0,
@@ -1777,17 +1680,11 @@ app.post('/api/applications', async (req, res) => {
     adminRemarks: `Application submitted for ${subsidyPercent}% Subsidy (${subsidyMonths} months @ ₹${monthlySubsidyAmount.toLocaleString()}/mo). Awaiting admin verification.`
   };
 
-  if (referrerApp) {
-    referrerApp.referralBonusPoints = (Number(referrerApp.referralBonusPoints) || 0) + 500;
-    referrerApp.referralsCount = (Number(referrerApp.referralsCount) || 0) + 1;
-    referrerApp.referredFriends = Array.isArray(referrerApp.referredFriends) ? referrerApp.referredFriends : [];
-    referrerApp.referredFriends.unshift({
-      applicationId: newApp.id,
-      friendName: fullName.split(' ')[0] + ' ' + (fullName.split(' ')[1]?.[0] ? fullName.split(' ')[1][0] + '.' : ''),
-      date: newApp.date,
-      bonusPoints: 500
-    });
-    broadcastAdminEvent('application_updated', referrerApp);
+  try {
+    await persistApplication(newApp);
+  } catch (error) {
+    console.error('Application persistence failed:', error instanceof Error ? error.message : 'Unknown error');
+    return res.status(503).json({ error: 'Applications are temporarily unavailable. Please try again later.' });
   }
 
   db.applications.unshift(newApp);
@@ -1799,26 +1696,6 @@ app.post('/api/applications', async (req, res) => {
 
   broadcastAdminEvent('new_application', newApp);
   res.status(201).json(newApp);
-});
-
-app.post('/api/applications/:id/documents', async (req, res) => {
-  const idParam = String(req.params.id || '').trim().toLowerCase();
-  const appItem = db.applications.find(a => a.id.toLowerCase() === idParam);
-  if (!appItem) {
-    return res.status(404).json({ error: 'Application ID not found.' });
-  }
-  const docs = Array.isArray(req.body?.documents) ? req.body.documents : [];
-  if (docs.length === 0) {
-    return res.status(400).json({ error: 'No documents provided.' });
-  }
-  const cleanDocs = docs.slice(0, 5).map((d: any) => storeUploadedDocument(appItem.id, d));
-
-  appItem.documents = [...(appItem.documents || []), ...cleanDocs];
-  sendDocumentUploadEmailAlert(appItem, cleanDocs).catch(err => {
-    console.error('Document upload email alert error:', err?.message || err);
-  });
-  broadcastAdminEvent('application_updated', appItem);
-  res.json({ success: true, id: appItem.id, documents: appItem.documents });
 });
 
 app.post('/api/contact', async (req, res) => {
@@ -1865,7 +1742,7 @@ function buildCatalogAssistantFallback(userMessage: string, currentRoute: string
     return `At Sainex LED TV Manufacturing Point (Pune, Maharashtra) you can get a direct monthly subsidy of 50% to 80%, spread over a plan of 8 to 12 months (8, 9, 10, 11 or 12 months).\n\n• Example: if a 43" LED TV costs ₹22,990 and you choose 80% subsidy (12 months), the total subsidy is ₹18,392 (~₹1,533/month).\n• To see the exact figures, open the "Subsidy Calculator" page or click "Apply Now" directly.`;
   }
   if (q.includes('track') || q.includes('document') || q.includes('upload') || q.includes('invoice')) {
-    return `Uploading documents and tracking your application is easy:\n\n1. While applying you can attach your Purchase Invoice, Address Proof and ID/Exchange Proof (PDF/JPG/PNG, max 5MB) — or upload them later on the "Documents Required" page using your Application ID.\n2. To check your status, enter your Application ID in the "Track" tab.\n3. Open the "User Dashboard" for your Loyalty Points and Refer-a-Friend link.`;
+    return `You can submit your accurate purchase and contact details on the Apply page. File uploads are not available through this website. For questions about your application, use the Contact page.\n\nTo check your status, enter your Application ID in the Track tab. Open the User Dashboard for your Loyalty Points and referral link.`;
   }
   if (q.includes('43') || q.includes('55') || q.includes('exchange') || q.includes('tv') || q.includes('price') || q.includes('offer')) {
     const sample43 = db.products.find(p => p.size === '43 Inch');
@@ -1909,14 +1786,13 @@ Everything on this Website & How It Works:
 2. Subsidy & Offers Page (route: offers): Features ${db.offers.length}+ verified factory-direct offers categorized by 50%-80% Subsidy, Exchange Offer, Cashback, and Special Discount across all 9 screen sizes, with an interactive 8 to 12 month payout preview toggle.
 3. All ${db.products.length} TVs Catalog Page (route: products): Displays all ${db.products.length} LED/QLED/Mini-LED/OLED models across all 9 screen sizes: ${sizesSummary}. Users can search by model/SKU (SNX-TV-...), filter by size or offer type, sort by highest subsidy/price/exchange bonus, and preview monthly credit across 8, 9, 10, 11, or 12 months.
 4. Subsidy Calculator / Eligibility Page (route: eligibility): Lets customers pick any TV size & model, select a subsidy rate (50%, 55%, 60%, 65%, 70%, 75%, or 80%), pick a monthly duration (8, 9, 10, 11, or 12 months), toggle old TV exchange bonus, pick their Maharashtra district (Pune, Mumbai, Thane, Nagpur, etc.), and see exact Monthly Subsidy Credit (₹/month), Total Subsidy, and Net Effective Cost before clicking "Continue to Apply".
-5. Apply Now Page (route: apply): Customers submit Full Name, Mobile, Email, Address, Maharashtra District, PIN Code, Benefit Category, Subsidy % (50%-80%), Monthly Duration (8-12 months), Exchange option, TV Model, Purchase Date, Invoice Number, and optional documents (Purchase Invoice, Address Proof, ID/Exchange Proof up to 5MB JPG/PNG/PDF). Upon submitting, they instantly get a unique Application ID and it goes directly to Sainex's verification team.
-6. Upload Documents Page (route: documents): Customers enter their Application ID to attach additional invoice/ID/address/exchange documents.
+5. Apply Now Page (route: apply): Customers submit accurate contact, purchase, and selected offer information. File uploads are not available. A unique Application ID is returned after submission.
 7. Track Application Page (route: track): Customers enter their Application ID to check live status (Pending until the owner approves or rejects -> Approved -> Monthly Payout Active; if rejected, the reason is shown in the remarks), exact monthly ₹ credit, and remarks.
 8. Contact Page (route: contact): Direct support message form + Pune, Maharashtra manufacturing office address, phone (${siteConfig.contactPhone}), and email (${siteConfig.contactEmail}).
 
 User is currently viewing page: "${currentRoute}".
 Important Rules:
-- Answer any question the user asks (about TVs, sizes, prices, monthly 8-12 month 50%-80% subsidy calculation, exchange bonus, how to apply, where to click on the site, tracking, documents, or general LED TV technical advice).
+- Answer any question the user asks (about TVs, sizes, prices, monthly 8-12 month 50%-80% subsidy calculation, exchange bonus, how to apply, where to click on the site, tracking, or general LED TV technical advice).
 - Never mention government schemes; all subsidies & offers are provided directly by Sainex LED TV Manufacturing Point, Pune, Maharashtra.`;
 
   // 1. Primary: Groq API (OpenAI-compatible endpoint)
@@ -2017,23 +1893,16 @@ Important Rules:
 // ---------------------------------------------------------------------------
 // Owner-only admin access through GitHub sign-in (OAuth web flow).
 // Env: GITHUB_CLIENT_ID + GITHUB_CLIENT_SECRET (from a GitHub OAuth App),
-//      ADMIN_GITHUB_USERS  comma-separated GitHub usernames (default: jaatlakshya496-jpg),
 //      ADMIN_BASE_URL      public URL of THIS server (default: https://sainex-led-tv.onrender.com),
-//      ADMIN_ALLOW_PASSCODE=true keeps the passcode login as a break-glass option.
 // When GitHub sign-in is configured, the /admin page does not exist (404) for anyone
-// without a valid owner session, and the passcode login is switched off.
+// without a valid owner session. Production admin access is limited to the repository owner.
 // ---------------------------------------------------------------------------
 const GITHUB_CLIENT_ID = (process.env.GITHUB_CLIENT_ID || '').trim();
 const GITHUB_CLIENT_SECRET = (process.env.GITHUB_CLIENT_SECRET || '').trim();
 const GITHUB_OAUTH_URL = (process.env.GITHUB_OAUTH_URL || 'https://github.com').replace(/\/+$/, '');
 const GITHUB_API_URL = (process.env.GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, '');
 const ADMIN_BASE_URL = (process.env.ADMIN_BASE_URL || 'https://sainex-led-tv.onrender.com').replace(/\/+$/, '');
-const ADMIN_GITHUB_USERS = (process.env.ADMIN_GITHUB_USERS || 'jaatlakshya496-jpg')
-  .split(',')
-  .map((u) => u.trim().toLowerCase())
-  .filter(Boolean);
 const GITHUB_LOGIN_ENABLED = Boolean(GITHUB_CLIENT_ID && GITHUB_CLIENT_SECRET);
-const ADMIN_ALLOW_PASSCODE = String(process.env.ADMIN_ALLOW_PASSCODE || '').toLowerCase() === 'true';
 const ADMIN_SESSION_COOKIE = 'admin_session';
 const ADMIN_OAUTH_STATE_COOKIE = 'admin_oauth_state';
 
@@ -2112,13 +1981,13 @@ app.get('/api/admin/github/callback', async (req, res) => {
     const login = String(user?.login || '').toLowerCase();
     if (!userRes.ok || !login) throw new Error('Could not read the GitHub profile');
 
-    if (!ADMIN_GITHUB_USERS.includes(login)) {
+    if (!isOwnerGitHubLogin(login)) {
       console.warn(`[admin] GitHub sign-in rejected for @${login}`);
       res.setHeader('Set-Cookie', clearState);
       return res.status(403).type('text/plain').send('Access denied.');
     }
 
-    const session = createSessionToken(`github:${login}`);
+    const session = createSessionToken(`github:${login}`, login);
     res.setHeader('Set-Cookie', [
       clearState,
       `${ADMIN_SESSION_COOKIE}=${session}; ${adminCookieAttrs(Math.floor(TOKEN_TTL_MS / 1000))}`
@@ -2148,10 +2017,10 @@ app.post('/api/admin/logout', (_req, res) => {
 app.get('/api/admin/auth-status', (_req, res) => {
   res.json({
     configured: true,
-    envPasscodeActive: true,
+    envPasscodeActive: !IS_PRODUCTION && Boolean(process.env.ADMIN_PASSCODE),
     adminEmail: adminCredentials.email || 'admin@sainex.in',
     githubLogin: GITHUB_LOGIN_ENABLED,
-    passcodeLogin: !GITHUB_LOGIN_ENABLED || ADMIN_ALLOW_PASSCODE
+    passcodeLogin: !IS_PRODUCTION && !GITHUB_LOGIN_ENABLED
   });
 });
 
@@ -2160,7 +2029,7 @@ app.post('/api/admin/claim', (_req, res) => {
 });
 
 app.post('/api/admin/login', async (req, res) => {
-  if (GITHUB_LOGIN_ENABLED && !ADMIN_ALLOW_PASSCODE) {
+  if (IS_PRODUCTION || GITHUB_LOGIN_ENABLED) {
     return res.status(404).json({ error: 'Not found' });
   }
   const recentFailures = recentAdminLoginFailures();
@@ -2355,11 +2224,17 @@ app.get('/api/admin/applications/:id/document-url', requireAdmin, (req, res) => 
   res.json({ url: downloadUrl, isLocalRaw: true });
 });
 
-app.get('/api/admin/applications/:id/document-raw', requireAdmin, (req, res) => {
+app.get('/api/admin/applications/:id/document-raw', requireAdmin, async (req, res) => {
   const storagePath = String(req.query?.path || '').trim();
-  const docFile = getStoredDocument(req.params.id, storagePath);
+  let docFile: Awaited<ReturnType<typeof getStoredDocument>>;
+  try {
+    docFile = await getStoredDocument(req.params.id, storagePath);
+  } catch (error) {
+    console.error('Private document download failed:', error instanceof Error ? error.message : 'Unknown error');
+    return res.status(503).json({ error: 'The private document store is temporarily unavailable.' });
+  }
   if (!docFile) {
-    return res.status(404).json({ error: 'Document not found in temporary store.' });
+    return res.status(404).json({ error: 'Document not found.' });
   }
   const safeHeaderFilename = String(docFile.filename || 'document').replace(/[^a-zA-Z0-9._-]/g, '_');
   res.setHeader('Content-Type', docFile.mimeType);
@@ -2380,38 +2255,52 @@ app.put('/api/admin/applications/:id/status', requireAdmin, async (req, res) => 
   if (typeof status === 'string' && status && !APPLICATION_STATUSES.includes(status)) {
     return res.status(400).json({ error: `Invalid status. Use one of: ${APPLICATION_STATUSES.join(', ')}.` });
   }
-  const previousStatus = appItem.status;
+  const updatedApp = { ...appItem };
+  const previousStatus = updatedApp.status;
   if (typeof status === 'string' && status) {
-    appItem.status = status;
+    updatedApp.status = status;
   }
   if (typeof adminRemarks === 'string') {
-    appItem.adminRemarks = adminRemarks;
+    updatedApp.adminRemarks = adminRemarks;
   }
   // The applicant reads these remarks on the track page, so a final decision never goes out
   // with an empty (or the auto-generated "awaiting verification") message.
-  const remarkIsEmptyOrAuto = !String(appItem.adminRemarks || '').trim() ||
-    /^Application submitted for .*Awaiting admin verific/i.test(String(appItem.adminRemarks).trim());
-  if (appItem.status === 'Approved' && remarkIsEmptyOrAuto) {
-    appItem.adminRemarks = 'Approved with monthly subsidy plan.';
+  const remarkIsEmptyOrAuto = !String(updatedApp.adminRemarks || '').trim() ||
+    /^Application submitted for .*Awaiting admin verific/i.test(String(updatedApp.adminRemarks).trim());
+  if (updatedApp.status === 'Approved' && remarkIsEmptyOrAuto) {
+    updatedApp.adminRemarks = 'Approved with monthly subsidy plan.';
   }
-  if (appItem.status === 'Rejected' && remarkIsEmptyOrAuto) {
-    appItem.adminRemarks = 'Your application could not be approved at this time.';
+  if (updatedApp.status === 'Rejected' && remarkIsEmptyOrAuto) {
+    updatedApp.adminRemarks = 'Your application could not be approved at this time.';
   }
   if (subsidyPercent !== undefined || subsidyMonths !== undefined) {
-    const pct = Math.min(80, Math.max(50, Number(subsidyPercent ?? appItem.subsidyPercent) || 70));
-    const mo = Math.min(12, Math.max(8, Number(subsidyMonths ?? appItem.subsidyMonths) || 12));
-    const matchedProd = db.products.find(p => p.name === appItem.tvModel);
+    const pct = Math.min(80, Math.max(50, Number(subsidyPercent ?? updatedApp.subsidyPercent) || 70));
+    const mo = Math.min(12, Math.max(8, Number(subsidyMonths ?? updatedApp.subsidyMonths) || 12));
+    const matchedProd = db.products.find(p => p.name === updatedApp.tvModel);
     const basePrice = matchedProd ? matchedProd.price : 25000;
-    appItem.subsidyPercent = pct;
-    appItem.subsidyMonths = mo;
-    appItem.totalSubsidyAmount = Math.round((basePrice * pct) / 100);
-    appItem.monthlySubsidyAmount = Math.round(appItem.totalSubsidyAmount / mo);
+    updatedApp.subsidyPercent = pct;
+    updatedApp.subsidyMonths = mo;
+    updatedApp.totalSubsidyAmount = Math.round((basePrice * pct) / 100);
+    updatedApp.monthlySubsidyAmount = Math.round(updatedApp.totalSubsidyAmount / mo);
+  }
+
+  const referrer = db.applications.find(a => a.id === updatedApp.referredByApplicationId);
+  if (shouldCreditReferralReward(updatedApp, referrer, db.applications)) {
+    updatedApp.referralRewardCreditedAt = new Date().toISOString();
   }
 
   // Answer right away: the decision must never wait on (or fail because of) an email provider.
   const emailApplicant =
-    (appItem.status === 'Approved' || appItem.status === 'Rejected') && previousStatus !== appItem.status;
-  const decidedStatus = appItem.status;
+    (updatedApp.status === 'Approved' || updatedApp.status === 'Rejected') && previousStatus !== updatedApp.status;
+  const decidedStatus = updatedApp.status;
+
+  try {
+    await persistApplication(updatedApp);
+  } catch (error) {
+    console.error('Application status persistence failed:', error instanceof Error ? error.message : 'Unknown error');
+    return res.status(503).json({ error: 'Application status could not be saved. Please try again.' });
+  }
+  Object.assign(appItem, updatedApp);
 
   broadcastAdminEvent('application_updated', appItem);
   res.json({ ...appItem, latestEmailNotification: null, applicantEmailQueued: emailApplicant });
@@ -2424,9 +2313,21 @@ app.put('/api/admin/applications/:id/status', requireAdmin, async (req, res) => 
   }
 });
 
-app.delete('/api/admin/applications/:id', requireAdmin, (req, res) => {
+app.delete('/api/admin/applications/:id', requireAdmin, async (req, res) => {
   const idx = db.applications.findIndex(a => a.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Application not found' });
+
+  const appItem = db.applications[idx];
+  try {
+    const documentPaths = Array.isArray(appItem.documents)
+      ? appItem.documents.map((document: any) => String(document.storagePath || '')).filter(Boolean)
+      : [];
+    await Promise.all(documentPaths.map(deletePrivateDocument));
+    await deleteApplicationRecord(appItem.id);
+  } catch (error) {
+    console.error('Application deletion failed:', error instanceof Error ? error.message : 'Unknown error');
+    return res.status(503).json({ error: 'The application and its documents could not be deleted. Please try again.' });
+  }
   db.applications.splice(idx, 1);
   res.json({ success: true });
 });
@@ -2604,8 +2505,23 @@ app.use('/api', (err: any, _req: express.Request, res: express.Response, next: e
 });
 
 async function startServer() {
-  const isProd = process.env.NODE_ENV === 'production';
+  const isProd = IS_PRODUCTION;
   const PORT = isProd ? (Number(process.env.PORT) || 3000) : 3000;
+  if (isProd && !GITHUB_LOGIN_ENABLED) {
+    throw new Error('Production admin access requires GitHub OAuth credentials.');
+  }
+  if (isProd && new URL(ADMIN_BASE_URL).protocol !== 'https:') {
+    throw new Error('Production admin OAuth requires an HTTPS ADMIN_BASE_URL.');
+  }
+  if (!isSupabaseConfigured()) {
+    if (isProd) {
+      throw new Error('Supabase persistence is required in production.');
+    }
+    console.warn('[persistence] Supabase is not configured; application writes will be unavailable.');
+  } else {
+    db.applications = await loadApplications();
+    console.log(`[persistence] Loaded ${db.applications.length} persisted application(s).`);
+  }
 
   // Hide the admin page: with GitHub sign-in on, /admin does not exist for anyone but the signed-in owner.
   app.get(['/admin', '/admin/*'], (req, res, next) => {
