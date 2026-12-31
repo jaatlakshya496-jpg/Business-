@@ -1120,12 +1120,10 @@ app.get('/api/products', (req, res) => {
   res.json(filtered);
 });
 
-// Public status check: needs both the Application ID and its registered mobile number.
+// Public status check: by Application ID (random, so it cannot be guessed).
 const trackAttempts = new Map<string, number[]>();
 app.post('/api/track', (req, res) => {
   const id = String(req.body?.id || '').trim().toLowerCase();
-  const digits = (v: unknown) => String(v || '').replace(/\D/g, '').slice(-10);
-  const mobile = digits(req.body?.mobile);
 
   // Limit guesses per Application ID (10 per 15 minutes).
   const now = Date.now();
@@ -1137,8 +1135,8 @@ app.post('/api/track', (req, res) => {
   trackAttempts.set(id, [...recent, now]);
 
   const item = db.applications.find(a => a.id.toLowerCase() === id);
-  if (!item || mobile.length !== 10 || digits(item.mobile) !== mobile) {
-    return res.status(404).json({ error: 'Application not found. Check the ID and mobile number.' });
+  if (!item) {
+    return res.status(404).json({ error: 'Application not found. Check the Application ID.' });
   }
   res.json({
     id: item.id,

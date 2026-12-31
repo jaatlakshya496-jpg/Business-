@@ -2286,8 +2286,6 @@ function TrackPage({ initialTrackId }: { initialTrackId?: string }) {
   const [searchId, setSearchId] = useState(initialTrackId || '');
   const [errorMsg, setErrorMsg] = useState('');
   const [appResult, setAppResult] = useState<any>(null);
-  const [mobile, setMobile] = useState('');
-
   useEffect(() => {
     if (initialTrackId) setSearchId(initialTrackId);
   }, [initialTrackId]);
@@ -2300,7 +2298,7 @@ function TrackPage({ initialTrackId }: { initialTrackId?: string }) {
       const res = await fetch('/api/track', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: searchId.trim(), mobile: mobile.trim() })
+        body: JSON.stringify({ id: searchId.trim() })
       });
       const data = await res.json();
       if (res.ok) setAppResult(data);
@@ -2330,14 +2328,6 @@ function TrackPage({ initialTrackId }: { initialTrackId?: string }) {
               className="w-full pl-12 pr-4 py-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7C3AED] font-bold text-sm"
             />
           </div>
-          <input
-            type="tel"
-            required
-            placeholder="Registered mobile number"
-            value={mobile}
-            onChange={e => setMobile(e.target.value)}
-            className="px-4 py-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7C3AED] font-bold text-sm"
-          />
           <button
             type="submit"
             className="bg-[#7C3AED] hover:bg-blue-700 text-white font-bold px-8 py-4 rounded-xl shadow transition">
