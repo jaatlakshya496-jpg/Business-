@@ -1742,14 +1742,14 @@ function buildCatalogAssistantFallback(userMessage: string, currentRoute: string
     return `At Sainex LED TV Manufacturing Point (Pune, Maharashtra) you can get a direct monthly subsidy of 50% to 80%, spread over a plan of 8 to 12 months (8, 9, 10, 11 or 12 months).\n\n• Example: if a 43" LED TV costs ₹22,990 and you choose 80% subsidy (12 months), the total subsidy is ₹18,392 (~₹1,533/month).\n• To see the exact figures, open the "Subsidy Calculator" page or click "Apply Now" directly.`;
   }
   if (q.includes('track') || q.includes('document') || q.includes('upload') || q.includes('invoice')) {
-    return `You can submit your accurate purchase and contact details on the Apply page. File uploads are not available through this website. For questions about your application, use the Contact page.\n\nTo check your status, enter your Application ID in the Track tab. Open the User Dashboard for your Loyalty Points and referral link.`;
+    return `You can submit your accurate purchase and contact details on the Apply page. File uploads are not available through this website. For questions about your application, use the Contact page.`;
   }
   if (q.includes('43') || q.includes('55') || q.includes('exchange') || q.includes('tv') || q.includes('price') || q.includes('offer')) {
     const sample43 = db.products.find(p => p.size === '43 Inch');
     const sample55 = db.products.find(p => p.size === '55 Inch');
     return `Our catalog has ${db.products.length} LED, QLED, Mini-LED and OLED TVs (24" to 85", starting from ₹${minPrice.toLocaleString()}) and ${db.offers.length}+ verified deals available:\n\n• 43" Popular Model: ${sample43?.name || 'Apex 43" 4K TV'} — ₹${(sample43?.price || 22990).toLocaleString()} (${sample43?.subsidyPercent || 70}% subsidy + ₹${(sample43?.exchangeBonus || 5000).toLocaleString()} exchange bonus)\n• 55" Popular Model: ${sample55?.name || 'GrandCinema 55" TV'} — ₹${(sample55?.price || 35990).toLocaleString()} (${sample55?.subsidyPercent || 75}% subsidy + ₹${(sample55?.exchangeBonus || 8000).toLocaleString()} exchange bonus)\n• Max Exchange Bonus: Up to ₹${maxExchange.toLocaleString()}! Click the "All 108 TVs" tab to see the full list.`;
   }
-  return `Hello! Welcome to the ${siteConfig.brandName} (${siteConfig.brandSub}) portal (current page: ${currentRoute}).\n\n• Subsidy & Offers: 50%–80% monthly subsidy (8–12 months), exchange bonus up to ₹15,000 and instant cashback.\n• All ${db.products.length} TVs: LED/QLED/OLED TVs in every size from 24" to 85", with Haryana/Maharashtra delivery options.\n• Subsidy Calculator & Apply Now: calculate your monthly payout in 30 seconds and apply online.\n• User Dashboard & Leaderboard: earn Loyalty badges (Bronze/Silver/Gold/Platinum) and Refer-a-Friend (+500 pts)!`;
+  return `Hello! Welcome to the ${siteConfig.brandName} (${siteConfig.brandSub}) portal (current page: ${currentRoute}).\n\n• Subsidy & Offers: 50%–80% monthly subsidy (8–12 months), exchange bonus up to ₹15,000 and instant cashback.\n• All ${db.products.length} TVs: LED/QLED/OLED TVs in every size from 24" to 85", with Haryana/Maharashtra delivery options.\n• Subsidy Calculator & Apply Now: calculate your monthly payout in 30 seconds and apply online.`;
 }
 
 app.post('/api/assistant/chat', async (req, res) => {
