@@ -119,6 +119,7 @@ type PublicRoute =
   | 'products'
   | 'eligibility'
   | 'apply'
+  | 'track'
   | 'contact'
   | 'privacy'
   | 'terms';
@@ -334,6 +335,7 @@ export default function App() {
     { key: 'products', label: siteConfig.navLabels?.products || 'All 108 TVs', visible: siteConfig.navVisibility?.products !== false },
     { key: 'eligibility', label: siteConfig.navLabels?.eligibility || 'Subsidy Calculator', visible: siteConfig.navVisibility?.eligibility !== false },
     { key: 'apply', label: siteConfig.navLabels?.apply || 'Apply Now', visible: siteConfig.navVisibility?.apply !== false },
+    { key: 'track', label: siteConfig.navLabels?.track || 'Track', visible: siteConfig.navVisibility?.track !== false },
     { key: 'contact', label: siteConfig.navLabels?.contact || 'Contact', visible: siteConfig.navVisibility?.contact !== false },
   ];
   const navItems = rawNavItems.filter(item => item.visible);
@@ -445,6 +447,7 @@ export default function App() {
             }}
           />
         )}
+        {currentRoute === 'track' && <TrackPage initialTrackId={activeApplicantId} />}
         {currentRoute === 'contact' && (
           <ContactPage
             siteConfig={siteConfig}
@@ -492,6 +495,7 @@ export default function App() {
               <h3 className="text-sm font-bold uppercase tracking-wider text-[#6EE7B7] mb-4">Services & Support</h3>
               <ul className="space-y-2.5 text-sm text-slate-300">
                 <li><button onClick={() => navigateTo('apply')} className="hover:text-white transition">Apply for Monthly Subsidy</button></li>
+                <li><button onClick={() => navigateTo('track')} className="hover:text-white transition">Track Application</button></li>
                 <li><button onClick={() => navigateTo('contact')} className="hover:text-white transition">Contact Helpline</button></li>
               </ul>
             </div>
@@ -2278,6 +2282,223 @@ function ApplyPage({
 
 // ----------------------------------------------------------------------
 // CONTACT US & FEEDBACK PAGE
+function TrackPage({ initialTrackId }: { initialTrackId?: string }) {
+  const [searchId, setSearchId] = useState(initialTrackId || '');
+  const [errorMsg, setErrorMsg] = useState('');
+  const [appResult, setAppResult] = useState<any>(null);
+  const [mobile, setMobile] = useState('');
+
+  useEffect(() => {
+    if (initialTrackId) setSearchId(initialTrackId);
+  }, [initialTrackId]);
+
+  const handleTrack = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setAppResult(null);
+    try {
+      const res = await fetch('/api/track', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: searchId.trim(), mobile: mobile.trim() })
+      });
+      const data = await res.json();
+      if (res.ok) setAppResult(data);
+      else setErrorMsg(data.error || 'Application not found.');
+    } catch {
+      setErrorMsg('Unable to check status right now.');
+    }
+  };
+
+  return (
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
+      <div className="bg-white p-8 rounded-3xl shadow-md border border-blue-50">
+        <h1 className="text-3xl font-black text-[#171923]">Track Your Application</h1>
+        <p className="text-slate-600 text-sm mt-1">Check live verification status and your 50%–80% monthly subsidy schedule (8–12 months).</p>
+      </div>
+
+      <div className="bg-white p-8 lg:p-12 rounded-3xl shadow-xl border border-blue-100 space-y-8">
+        <form onSubmit={handleTrack} className="flex flex-col sm:flex-row gap-4">
+          <div className="relative flex-grow">
+            <Search className="w-5 h-5 text-slate-400 absolute left-4 top-4" />
+            <input
+              type="text"
+              required
+              placeholder="Enter your Application ID"
+              value={searchId}
+              onChange={e => setSearchId(e.target.value)}
+              className="w-full pl-12 pr-4 py-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7C3AED] font-bold text-sm"
+            />
+          </div>
+          <input
+            type="tel"
+            required
+            placeholder="Registered mobile number"
+            value={mobile}
+            onChange={e => setMobile(e.target.value)}
+            className="px-4 py-4 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7C3AED] font-bold text-sm"
+          />
+          <button
+            type="submit"
+            className="bg-[#7C3AED] hover:bg-blue-700 text-white font-bold px-8 py-4 rounded-xl shadow transition">
+            Track Status
+          </button>
+        </form>
+
+        {errorMsg && (
+          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm font-semibold">
+            {errorMsg}
+          </div>
+        )}
+
+        {appResult && (
+          <div className="space-y-8 pt-6 border-t">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between bg-blue-50/60 p-6 rounded-2xl gap-4">
+              <div>
+                <span className="text-xs font-bold text-slate-500 uppercase">Application ID</span>
+                <h3 className="text-2xl font-black text-[#7C3AED]">{appResult.id}</h3>
+              </div>
+              <div>
+                <span className="text-xs font-bold text-slate-500 uppercase">Applicant Name</span>
+                <p className="font-bold text-[#171923]">{appResult.fullName}</p>
+              </div>
+              <div>
+                <span className="text-xs font-bold text-slate-500 uppercase">Current Status</span>
+                <span className={`block ${publicStatusBadgeClass(appResult.status)} text-xs font-black px-3 py-1.5 rounded-full text-center mt-1`}>
+                  {getPublicStatus(appResult.status)}
+                </span>
+              </div>
+            </div>
+
+            {/* Decision banner: Pending until the owner approves or rejects */}
+            {(() => {
+              const publicStatus = getPublicStatus(appResult.status);
+              const boxClass =
+                publicStatus === 'Approved'
+                  ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                  : publicStatus === 'Rejected'
+                  ? 'bg-red-50 border-red-300 text-red-900'
+                  : 'bg-amber-50 border-amber-300 text-amber-900';
+              const message =
+                publicStatus === 'Approved'
+                  ? 'Congratulations! Your application has been approved.'
+                  : publicStatus === 'Rejected'
+                  ? 'Sorry, your application was rejected. The reason is shown under Admin Remarks below.'
+                  : 'Your application is pending. The Sainex team is reviewing it, and the decision will show here as soon as it is approved or rejected.';
+              return (
+                <div className={`p-4 rounded-2xl border text-sm font-bold ${boxClass}`}>
+                  {message}
+                </div>
+              );
+            })()}
+
+            {/* Monthly Subsidy Schedule Card */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-emerald-50 border border-emerald-200 p-5 rounded-2xl">
+              <div>
+                <span className="text-xs font-bold text-emerald-700 uppercase">Subsidy Rate</span>
+                <p className="text-xl font-black text-emerald-950">{appResult.subsidyPercent || 70}% Subsidy</p>
+              </div>
+              <div>
+                <span className="text-xs font-bold text-emerald-700 uppercase">Monthly Credit ({appResult.subsidyMonths || 12} Mo)</span>
+                <p className="text-xl font-black text-emerald-950">₹{(appResult.monthlySubsidyAmount || 0).toLocaleString()}/mo</p>
+              </div>
+              <div>
+                <span className="text-xs font-bold text-emerald-700 uppercase">Total Subsidy Amount</span>
+                <p className="text-xl font-black text-emerald-950">₹{(appResult.totalSubsidyAmount || 0).toLocaleString()}</p>
+              </div>
+            </div>
+
+            {/* Visual Milestone Progress Bar */}
+            <div className="bg-slate-900 text-white p-6 sm:p-8 rounded-3xl shadow-xl space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-bold text-cyan-400 uppercase tracking-wider">Application Milestones</span>
+                  <h4 className="text-lg font-black mt-0.5">Subsidy Verification & Payout Progress</h4>
+                </div>
+                <span className="text-xs bg-cyan-500/20 text-cyan-300 font-bold px-3 py-1.5 rounded-xl border border-cyan-500/30 w-fit">
+                  {appResult.status === 'Approved' ? 'Milestone: Active Payout' : `Status: ${getPublicStatus(appResult.status)}`}
+                </span>
+              </div>
+
+              {(() => {
+                const status = (appResult.status || '').toLowerCase();
+                const isVerified = status === 'approved'; // "Verified" is owner-only; applicants stay Pending until the decision
+                const isApproved = status === 'approved';
+                const isScheduled = isApproved;
+                const isReleased = isApproved; // Active monthly schedule
+
+                const milestones = [
+                  { title: 'Application Review', desc: 'Application details checked', done: isVerified, current: status !== 'approved' && status !== 'rejected' },
+                  { title: 'Approved', desc: 'Subsidy Tier Cleared', done: isApproved, current: isVerified && !isApproved },
+                  { title: 'Subsidy Scheduled', desc: `${appResult.subsidyMonths || 12} Mo Plan Set`, done: isScheduled, current: isApproved },
+                  { title: 'Payment Released', desc: `₹${(appResult.monthlySubsidyAmount || 0).toLocaleString()}/mo Active`, done: isReleased, current: isReleased }
+                ];
+
+                const completedCount = milestones.filter(m => m.done).length;
+                const progressPct = Math.round((completedCount / milestones.length) * 100);
+
+                return (
+                  <div className="space-y-6">
+                    {/* Progress Bar Track */}
+                    <div className="relative w-full bg-slate-800 h-3 rounded-full overflow-hidden">
+                      <div
+                        className="bg-gradient-to-r from-blue-500 via-cyan-400 to-emerald-400 h-full transition-all duration-700 rounded-full"
+                        style={{ width: `${Math.max(15, progressPct)}%` }}
+                      />
+                    </div>
+
+                    {/* Milestone Cards Grid */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                      {milestones.map((m, idx) => {
+                        return (
+                          <div
+                            key={idx}
+                            className={`p-4 rounded-2xl border transition flex flex-col justify-between space-y-2 ${
+                              m.done
+                                ? 'bg-emerald-950/40 border-emerald-500/50 text-emerald-200'
+                                : m.current
+                                ? 'bg-blue-950/50 border-blue-400 text-blue-200 shadow-lg'
+                                : 'bg-slate-950/60 border-slate-800 text-slate-500'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="text-[10px] font-black uppercase tracking-wider opacity-80">Step 0{idx + 1}</span>
+                              {m.done ? (
+                                <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+                              ) : (
+                                <Clock className="w-5 h-5 text-slate-500" />
+                              )}
+                            </div>
+                            <div>
+                              <h5 className="font-bold text-sm text-white">{m.title}</h5>
+                              <p className="text-xs mt-0.5 font-medium opacity-90">{m.desc}</p>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+
+            <div className="bg-slate-50 p-6 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h4 className="font-bold text-[#171923] text-sm mb-1">Admin Remarks</h4>
+                <p className="text-slate-600 text-sm">{appResult.adminRemarks}</p>
+              </div>
+            </div>
+
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ----------------------------------------------------------------------
+// USER DASHBOARD (LOYALTY POINTS + REFER A FRIEND UNIQUE LINK GENERATOR)
+
 // ----------------------------------------------------------------------
 function ContactPage({
   siteConfig,

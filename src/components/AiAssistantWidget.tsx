@@ -191,6 +191,7 @@ export default function AiAssistantWidget({ brandName, currentRoute, onNavigate,
                 { label: '50-80% Offers', route: 'offers' },
                 { label: 'Calculator', route: 'eligibility' },
                 { label: 'Apply Now', route: 'apply' },
+                { label: 'Track', route: 'track' }
               ].map(btn => (
                 <button
                   key={btn.route}

@@ -1120,6 +1120,39 @@ app.get('/api/products', (req, res) => {
   res.json(filtered);
 });
 
+// Public status check: needs both the Application ID and its registered mobile number.
+const trackAttempts = new Map<string, number[]>();
+app.post('/api/track', (req, res) => {
+  const id = String(req.body?.id || '').trim().toLowerCase();
+  const digits = (v: unknown) => String(v || '').replace(/\D/g, '').slice(-10);
+  const mobile = digits(req.body?.mobile);
+
+  // Limit guesses per Application ID (10 per 15 minutes).
+  const now = Date.now();
+  if (trackAttempts.size > 5000) trackAttempts.clear();
+  const recent = (trackAttempts.get(id) || []).filter(t => now - t < 15 * 60 * 1000);
+  if (recent.length >= 10) {
+    return res.status(429).json({ error: 'Too many attempts. Please try again after 15 minutes.' });
+  }
+  trackAttempts.set(id, [...recent, now]);
+
+  const item = db.applications.find(a => a.id.toLowerCase() === id);
+  if (!item || mobile.length !== 10 || digits(item.mobile) !== mobile) {
+    return res.status(404).json({ error: 'Application not found. Check the ID and mobile number.' });
+  }
+  res.json({
+    id: item.id,
+    fullName: item.fullName,
+    tvModel: item.tvModel,
+    subsidyPercent: item.subsidyPercent,
+    subsidyMonths: item.subsidyMonths,
+    monthlySubsidyAmount: item.monthlySubsidyAmount,
+    totalSubsidyAmount: item.totalSubsidyAmount,
+    status: item.status,
+    adminRemarks: item.adminRemarks
+  });
+});
+
 app.get('/api/applications/:id', async (req, res) => {
   const customer = await resolveCustomerFromRequest(req);
   if (!customer) {
